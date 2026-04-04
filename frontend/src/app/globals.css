@@ -1,0 +1,298 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Barlow:wght@400;500;600;700&family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700&family=Dancing+Script:wght@400;700&family=Pacifico&display=swap');
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-heading);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* ========== Retro-Pop Theme Variables ========== */
+:root {
+  /* Retro-Pop Palette */
+  --color-primary-brand: #00AECC;
+  --color-secondary-brand: #F5C518;
+  --color-accent-brand: #F0714A;
+  --color-dark: #1A2340;
+  --color-light: #FAFAF5;
+  --color-green: #7AC943;
+
+  /* Fonts */
+  --font-display: 'Anton', 'Impact', sans-serif;
+  --font-heading: 'Bebas Neue', sans-serif;
+  --font-body: 'DM Sans', sans-serif;
+  --font-script: 'Dancing Script', cursive;
+  --font-sticker: 'Bangers', sans-serif;
+  --font-logo: 'Pacifico', cursive;
+  --font-barlow: 'Barlow', sans-serif;
+
+  /* Effects */
+  --shadow-hard: 8px 8px 0px var(--color-dark);
+  --shadow-hard-sm: 4px 4px 0px var(--color-dark);
+  --radius-pill: 999px;
+  --radius-card: 16px;
+
+  /* shadcn overrides */
+  --background: #FAFAF5;
+  --foreground: #1A2340;
+  --primary: #00AECC;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F5C518;
+  --secondary-foreground: #1A2340;
+  --accent: #F0714A;
+  --accent-foreground: #FFFFFF;
+  --destructive: #F0714A;
+  --card: #FFFFFF;
+  --card-foreground: #1A2340;
+  --popover: #FFFFFF;
+  --popover-foreground: #1A2340;
+  --muted: #f0f0e8;
+  --muted-foreground: #5a6178;
+  --border: rgba(26, 35, 64, 0.15);
+  --input: rgba(26, 35, 64, 0.15);
+  --ring: #00AECC;
+  --radius: 0.625rem;
+
+  --chart-1: #00AECC;
+  --chart-2: #F5C518;
+  --chart-3: #F0714A;
+  --chart-4: #7AC943;
+  --chart-5: #1A2340;
+
+  --sidebar: #FAFAF5;
+  --sidebar-foreground: #1A2340;
+  --sidebar-primary: #00AECC;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #f0f0e8;
+  --sidebar-accent-foreground: #1A2340;
+  --sidebar-border: rgba(26, 35, 64, 0.15);
+  --sidebar-ring: #00AECC;
+}
+
+/* ========== Base Styles ========== */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    font-family: 'DM Sans', sans-serif;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body);
+    background-color: var(--color-light);
+    position: relative;
+  }
+
+  /* Paper texture background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 25% 25%, rgba(26, 35, 64, 0.02) 0%, transparent 50%),
+      radial-gradient(circle at 75% 75%, rgba(0, 174, 204, 0.02) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Grid line overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(26, 35, 64, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(26, 35, 64, 0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+}
+
+/* ========== Comic-Book Aesthetic ========== */
+
+/* Hard shadow cards */
+.card-retro {
+  background: white;
+  border: 3px solid var(--color-dark);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-hard);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card-retro:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 10px 10px 0px var(--color-dark);
+}
+
+/* Comic text stroke */
+.text-stroke {
+  -webkit-text-stroke: 2px var(--color-dark);
+  paint-order: stroke fill;
+}
+
+.text-stroke-sm {
+  -webkit-text-stroke: 1px var(--color-dark);
+  paint-order: stroke fill;
+}
+
+/* Retro button base */
+.btn-retro {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem 2rem;
+  font-family: var(--font-sticker);
+  font-size: 1.25rem;
+  letter-spacing: 0.05em;
+  border: 3px solid var(--color-dark);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-hard-sm);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-transform: uppercase;
+}
+
+.btn-retro:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0px var(--color-dark);
+}
+
+.btn-retro:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px var(--color-dark);
+}
+
+.btn-retro-primary {
+  background-color: var(--color-primary-brand);
+  color: white;
+}
+
+.btn-retro-secondary {
+  background-color: var(--color-secondary-brand);
+  color: var(--color-dark);
+}
+
+.btn-retro-accent {
+  background-color: var(--color-accent-brand);
+  color: white;
+}
+
+/* Sticker / badge style */
+.sticker {
+  display: inline-block;
+  padding: 0.25rem 1rem;
+  font-family: var(--font-sticker);
+  font-size: 0.875rem;
+  letter-spacing: 0.05em;
+  border: 2px solid var(--color-dark);
+  border-radius: var(--radius-pill);
+  transform: rotate(-2deg);
+  box-shadow: 2px 2px 0px var(--color-dark);
+}
+
+/* Decorative star using clip-path */
+.star {
+  clip-path: polygon(
+    50% 0%, 61% 35%, 98% 35%, 68% 57%,
+    79% 91%, 50% 70%, 21% 91%, 32% 57%,
+    2% 35%, 39% 35%
+  );
+}
+
+/* Halftone dot pattern overlay */
+.halftone {
+  position: relative;
+}
+
+.halftone::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--color-dark) 1px, transparent 1px);
+  background-size: 8px 8px;
+  opacity: 0.05;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+/* Display font utility */
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+.font-script {
+  font-family: var(--font-script);
+}
+
+.font-sticker {
+  font-family: var(--font-sticker);
+}
+
+.font-logo {
+  font-family: var(--font-logo);
+}
+
+/* Zigzag divider */
+.zigzag-divider {
+  position: relative;
+  height: 20px;
+  background: linear-gradient(135deg, var(--color-light) 33.33%, transparent 33.33%) 0 0,
+              linear-gradient(225deg, var(--color-light) 33.33%, transparent 33.33%) 0 0;
+  background-size: 20px 20px;
+  background-position: top;
+}
