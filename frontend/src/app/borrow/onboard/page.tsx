@@ -3,9 +3,10 @@
 import { useState, useRef, useCallback } from 'react'
 import { useAccount } from 'wagmi'
 import { useAnonAadhaar, LogInWithAnonAadhaar } from '@anon-aadhaar/react'
-import { Loader2, Upload, CheckCircle, AlertCircle, FileText } from 'lucide-react'
+import { Loader2, Upload, CheckCircle, AlertCircle, FileText, Camera } from 'lucide-react'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
+import { AadhaarCameraScanner } from '@/components/AadhaarCameraScanner'
 import { uploadStatement } from '@/lib/api'
 import { formatINR } from '@/lib/contracts'
 import api from '@/lib/api'
@@ -28,6 +29,7 @@ export default function OnboardPage() {
   const [step, setStep] = useState<1 | 2>(1)
   const [file, setFile] = useState<File | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [showCamera, setShowCamera] = useState(false)
   const [loanAmountINR, setLoanAmountINR] = useState<string>('')
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null)
@@ -223,9 +225,51 @@ export default function OnboardPage() {
           </p>
 
           {!isVerified && (
-            <div className="flex justify-center">
-              <LogInWithAnonAadhaar />
+            <div className="space-y-4">
+              {/* Default Anon Aadhaar file-upload flow */}
+              <div className="flex justify-center">
+                <LogInWithAnonAadhaar />
+              </div>
+
+              {/* Divider */}
+              <div className="flex items-center gap-3">
+                <div className="flex-1 h-px bg-[#1A2340]/20" />
+                <span className="font-sticker text-xs text-[#1A2340]/50">OR</span>
+                <div className="flex-1 h-px bg-[#1A2340]/20" />
+              </div>
+
+              {/* Camera scan option */}
+              <button
+                onClick={() => setShowCamera(true)}
+                className="btn-retro w-full flex items-center justify-center gap-2"
+                style={{ backgroundColor: '#1A2340', color: '#F5C518', border: '2px solid #1A2340' }}
+              >
+                <Camera size={18} />
+                Scan QR with Camera
+              </button>
+              <p className="text-center text-xs font-body text-[#1A2340]/50">
+                Open mAadhaar → Share QR, then hold it in front of your laptop camera
+              </p>
             </div>
+          )}
+
+          {/* Camera scanner modal */}
+          {showCamera && (
+            <AadhaarCameraScanner
+              onCapture={(capturedFile) => {
+                setShowCamera(false)
+                // Inject the captured image into the Anon Aadhaar hidden file input
+                // so it processes exactly like a manual upload
+                const input = document.querySelector<HTMLInputElement>('input[type="file"][accept*="image"]')
+                if (input) {
+                  const dt = new DataTransfer()
+                  dt.items.add(capturedFile)
+                  input.files = dt.files
+                  input.dispatchEvent(new Event('change', { bubbles: true }))
+                }
+              }}
+              onClose={() => setShowCamera(false)}
+            />
           )}
 
           {isVerified && (
