@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useAccount, useWriteContract, useWaitForTransactionReceipt, useReadContract, useReadContracts } from 'wagmi'
 import {
@@ -17,6 +17,8 @@ import {
   HandCoins,
   X,
   Info,
+  History,
+  CreditCard,
 } from 'lucide-react'
 import { getETHPrice } from '@/lib/api'
 import {
@@ -44,6 +46,27 @@ interface Loan {
   installmentsPaid: number
   installmentsMissed: number
   stakeAmount: string
+}
+
+type RepayTab = 'active' | 'past'
+
+function calculatePrincipalProgressETH(principalWei: string, remainingPrincipalWei: string) {
+  const principalETH = Number(BigInt(principalWei)) / 1e18
+  const remainingETH = Number(BigInt(remainingPrincipalWei)) / 1e18
+  const repaidPrincipalETH = Math.max(0, principalETH - remainingETH)
+  const progressPct = principalETH > 0
+    ? Math.min(100, Math.round((repaidPrincipalETH / principalETH) * 100))
+    : 0
+
+  return { principalETH, remainingETH, repaidPrincipalETH, progressPct }
+}
+
+function useIsClient() {
+  return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
 }
 
 function ConnectPrompt() {
@@ -93,8 +116,8 @@ function StatusBadge({ loan }: { loan: Loan }) {
 }
 
 function DueDateWarning({ nextDueDate }: { nextDueDate: number }) {
-  const now = Date.now() / 1000
-  const daysLeft = Math.floor((nextDueDate - now) / 86400)
+  const [currentTimestamp] = useState(() => Math.floor(Date.now() / 1000))
+  const daysLeft = Math.floor((nextDueDate - currentTimestamp) / 86400)
   if (daysLeft > 3 || daysLeft < 0) return null
   return (
     <div
@@ -291,14 +314,12 @@ function LoanCard({
 
   const emiETH = Number(BigInt(loan.monthlyEMI)) / 1e18
   const emiINR = emiETH * ethPrice
-  const principalETH = Number(BigInt(loan.principal)) / 1e18
-  const remainingETH = Number(BigInt(loan.remainingPrincipal)) / 1e18
+  const { principalETH, remainingETH, repaidPrincipalETH, progressPct } = calculatePrincipalProgressETH(
+    loan.principal,
+    loan.remainingPrincipal,
+  )
   const principalINR = principalETH * ethPrice
   const stakeETH = Number(BigInt(loan.stakeAmount)) / 1e18
-
-  const progressPct = loan.tenureMonths > 0
-    ? Math.round((loan.installmentsPaid / loan.tenureMonths) * 100)
-    : 0
 
   const nextDueDateStr = loan.nextDueDate
     ? new Date(loan.nextDueDate * 1000).toLocaleDateString('en-IN', {
@@ -388,7 +409,7 @@ function LoanCard({
             REPAYMENT PROGRESS
           </span>
           <span className="font-body text-xs" style={{ color: '#1A2340' }}>
-            {loan.installmentsPaid}/{loan.tenureMonths} installments
+            {loan.isActive ? repaidPrincipalETH.toFixed(5) : principalETH.toFixed(5)}/{principalETH.toFixed(5)} ETH principal repaid
           </span>
         </div>
         <div
@@ -414,12 +435,21 @@ function LoanCard({
 
       {/* Due date + stake */}
       <div className="flex flex-wrap gap-4 mb-4">
-        <div className="flex items-center gap-1.5">
-          <Clock size={14} style={{ color: '#5a6178' }} />
-          <span className="font-body text-sm" style={{ color: '#5a6178' }}>
-            Next due: <strong style={{ color: '#1A2340' }}>{nextDueDateStr}</strong>
-          </span>
-        </div>
+        {loan.isActive ? (
+          <div className="flex items-center gap-1.5">
+            <Clock size={14} style={{ color: '#5a6178' }} />
+            <span className="font-body text-sm" style={{ color: '#5a6178' }}>
+              Next due: <strong style={{ color: '#1A2340' }}>{nextDueDateStr}</strong>
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <CheckCircle2 size={14} style={{ color: loan.isDefaulted ? '#F0714A' : '#7AC943' }} />
+            <span className="font-body text-sm" style={{ color: '#5a6178' }}>
+              {loan.isDefaulted ? 'Marked as defaulted' : 'Loan settled on-chain'}
+            </span>
+          </div>
+        )}
         <div className="flex items-center gap-1.5">
           <Coins size={14} style={{ color: '#5a6178' }} />
           <span className="font-body text-sm" style={{ color: '#5a6178' }}>
@@ -429,7 +459,7 @@ function LoanCard({
       </div>
 
       {/* Due date warning */}
-      <DueDateWarning nextDueDate={loan.nextDueDate} />
+      {loan.isActive && <DueDateWarning nextDueDate={loan.nextDueDate} />}
 
       {/* EMI success */}
       {isEMISuccess && emiTxHash && (
@@ -461,6 +491,30 @@ function LoanCard({
           <AlertTriangle size={14} color="#F0714A" className="mt-0.5 flex-shrink-0" />
           <p className="font-body text-xs" style={{ color: '#F0714A' }}>
             {emiError.message?.slice(0, 150)}
+          </p>
+        </div>
+      )}
+
+      {!loan.isActive && !loan.isDefaulted && (
+        <div
+          className="flex items-center gap-2 rounded-lg px-3 py-2 mt-3"
+          style={{ backgroundColor: '#f0fff4', border: '1px solid #7AC943' }}
+        >
+          <CheckCircle2 size={14} color="#7AC943" />
+          <p className="font-body text-xs" style={{ color: '#15803D' }}>
+            This loan is fully repaid and now lives in your Past Loans tab.
+          </p>
+        </div>
+      )}
+
+      {loan.isDefaulted && (
+        <div
+          className="flex items-center gap-2 rounded-lg px-3 py-2 mt-3"
+          style={{ backgroundColor: '#FEF2F2', border: '1px solid #F0714A' }}
+        >
+          <AlertTriangle size={14} color="#F0714A" />
+          <p className="font-body text-xs" style={{ color: '#B91C1C' }}>
+            This loan has left active repayment after default processing on-chain.
           </p>
         </div>
       )}
@@ -504,7 +558,15 @@ function LoanCard({
   )
 }
 
-function ActiveLoansList({ address, ethPrice }: { address: string; ethPrice: number }) {
+function BorrowerLoansSection({
+  address,
+  ethPrice,
+  tab,
+}: {
+  address: string
+  ethPrice: number
+  tab: RepayTab
+}) {
   const { data: loanCountRaw, isLoading: countLoading } = useReadContract({
     address: MICROLEND_ADDRESS,
     abi: MICROLEND_ABI,
@@ -526,7 +588,7 @@ function ActiveLoansList({ address, ethPrice }: { address: string; ethPrice: num
 
   const isLoading = countLoading || loansLoading
 
-  const loans: Loan[] = (loansRaw ?? []).flatMap((result, i) => {
+  const allLoans: Loan[] = useMemo(() => (loansRaw ?? []).flatMap((result, i) => {
     if (result.status !== 'success') return []
     const r = result.result as readonly [string, string, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, boolean, boolean, bigint, bigint, bigint]
     const [borrower, lender, principal, remainingPrincipal, interestRateBps, tenureMonths, monthlyEMI, totalRepaid, nextDueDate, startDate, isActive, isDefaulted, installmentsPaid, installmentsMissed, stakeAmount] = r
@@ -554,7 +616,11 @@ function ActiveLoansList({ address, ethPrice }: { address: string; ethPrice: num
       installmentsMissed: Number(installmentsMissed),
       stakeAmount: stakeAmount.toString(),
     }]
-  })
+  }), [loansRaw, address])
+
+  const loans = tab === 'active'
+    ? allLoans.filter((loan) => loan.isActive)
+    : allLoans.filter((loan) => !loan.isActive)
 
   if (isLoading) {
     return (
@@ -565,24 +631,33 @@ function ActiveLoansList({ address, ethPrice }: { address: string; ethPrice: num
   }
 
   if (loans.length === 0) {
+    const hasAnyLoans = allLoans.length > 0
     return (
       <div className="card-retro p-12 text-center">
         <div
           className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
           style={{ backgroundColor: '#F5C518', border: '3px solid #1A2340', boxShadow: '4px 4px 0 #1A2340' }}
         >
-          <HandCoins size={28} color="#1A2340" />
+          {tab === 'active' ? <HandCoins size={28} color="#1A2340" /> : <History size={28} color="#1A2340" />}
         </div>
         <h2 className="font-heading text-3xl mb-2" style={{ color: '#1A2340' }}>
-          NO ACTIVE LOANS
+          {tab === 'active'
+            ? (hasAnyLoans ? 'NO LOANS NEED PAYMENT' : 'NO ACTIVE LOANS')
+            : 'NO PAST LOANS'}
         </h2>
         <p className="font-body text-base mb-6" style={{ color: '#5a6178' }}>
-          You don&apos;t have any funded loans to repay yet. Once a lender funds your request, it will appear here.
+          {tab === 'active'
+            ? (hasAnyLoans
+              ? 'Your settled and defaulted loans live in the Past Loans tab.'
+              : 'You don&apos;t have any funded loans to repay yet. Once a lender funds your request, it will appear here.')
+            : 'Completed and defaulted loans will appear here once they leave active repayment.'}
         </p>
-        <Link href="/borrow/request" className="btn-retro btn-retro-primary text-sm px-8 py-2">
-          Create a Loan Request
-          <ArrowRight size={14} />
-        </Link>
+        {!hasAnyLoans && (
+          <Link href="/borrow/request" className="btn-retro btn-retro-primary text-sm px-8 py-2">
+            Create a Loan Request
+            <ArrowRight size={14} />
+          </Link>
+        )}
       </div>
     )
   }
@@ -598,12 +673,9 @@ function ActiveLoansList({ address, ethPrice }: { address: string; ethPrice: num
 
 export default function RepayPage() {
   const { address, isConnected } = useAccount()
-  const [mounted, setMounted] = useState(false)
+  const mounted = useIsClient()
   const [ethPrice, setEthPrice] = useState<number>(0)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+  const [tab, setTab] = useState<RepayTab>('active')
 
   useEffect(() => {
     if (!mounted) return
@@ -658,7 +730,32 @@ export default function RepayPage() {
           </p>
         </div>
 
-        <ActiveLoansList address={address} ethPrice={ethPrice} />
+        <div className="flex gap-1 mb-6 p-1 rounded-xl w-fit" style={{ backgroundColor: '#e5e7eb', border: '2px solid #1A2340' }}>
+          <button
+            onClick={() => setTab('active')}
+            className="flex items-center gap-2 px-5 py-2 rounded-lg font-sticker text-sm transition-all"
+            style={{
+              backgroundColor: tab === 'active' ? '#00AECC' : 'transparent',
+              color: tab === 'active' ? 'white' : '#1A2340',
+            }}
+          >
+            <CreditCard size={14} />
+            Active Repayments
+          </button>
+          <button
+            onClick={() => setTab('past')}
+            className="flex items-center gap-2 px-5 py-2 rounded-lg font-sticker text-sm transition-all"
+            style={{
+              backgroundColor: tab === 'past' ? '#7AC943' : 'transparent',
+              color: tab === 'past' ? 'white' : '#1A2340',
+            }}
+          >
+            <History size={14} />
+            Past Loans
+          </button>
+        </div>
+
+        <BorrowerLoansSection address={address} ethPrice={ethPrice} tab={tab} />
       </div>
     </div>
   )

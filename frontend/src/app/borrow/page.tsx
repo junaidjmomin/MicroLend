@@ -19,7 +19,7 @@ import {
   BadgeCheck,
 } from 'lucide-react'
 import { getBorrower, getETHPrice } from '@/lib/api'
-import { formatETH, formatINR, tierLabel, riskBandColor, MICROLEND_ABI, MICROLEND_ADDRESS } from '@/lib/contracts'
+import { formatINR, tierLabel, riskBandColor, MICROLEND_ABI, MICROLEND_ADDRESS } from '@/lib/contracts'
 import { useReadContract, useReadContracts } from 'wagmi'
 
 interface BorrowerProfile {
@@ -37,6 +37,44 @@ interface BorrowerProfile {
     stake_percent: number
     explanation: string
   } | null
+}
+
+type OnchainBorrowerProfileResult =
+  | readonly [boolean, bigint, bigint, bigint, bigint, bigint, bigint]
+  | {
+      isVerified: boolean
+      creditTier: bigint
+      completedLoans: bigint
+      defaults: bigint
+      maxLoanCap: bigint
+      stakePercent: bigint
+      registeredAt: bigint
+    }
+
+function normalizeOnchainBorrowerProfile(result: OnchainBorrowerProfileResult | undefined) {
+  if (!result) return null
+
+  if (Array.isArray(result)) {
+    return {
+      isVerified: result[0],
+      creditTier: Number(result[1]),
+      completedLoans: Number(result[2]),
+      defaults: Number(result[3]),
+      maxLoanCap: result[4],
+      stakePercent: Number(result[5]),
+      registeredAt: Number(result[6]),
+    }
+  }
+
+  return {
+    isVerified: result.isVerified,
+    creditTier: Number(result.creditTier),
+    completedLoans: Number(result.completedLoans),
+    defaults: Number(result.defaults),
+    maxLoanCap: result.maxLoanCap,
+    stakePercent: Number(result.stakePercent),
+    registeredAt: Number(result.registeredAt),
+  }
 }
 
 function ConnectPrompt() {
@@ -245,7 +283,7 @@ function LoanRequestsList({ address, ethPrice }: { address: string; ethPrice: nu
                 {/* Purpose */}
                 {purpose && (
                   <p className="font-body text-xs sm:max-w-[160px] truncate" style={{ color: '#5a6178' }}>
-                    "{purpose}"
+                    &quot;{purpose}&quot;
                   </p>
                 )}
 
@@ -331,12 +369,12 @@ export default function BorrowPage() {
   const hasStatement = profile?.hasStatement ?? false
   const allStepsComplete = isIdentityVerified && hasStatement
 
-  // Prefer live on-chain values for tier/completed/defaults; fall back to DB
-  // onchainProfile is a tuple: [isVerified, creditTier, completedLoans, defaults, maxLoanCap, stakePercent, registeredAt]
-  const onchain = onchainProfile as readonly [boolean, bigint, bigint, bigint, bigint, bigint, bigint] | undefined
-  const tierNum = onchain ? Number(onchain[1]) : (profile?.creditTier ?? 0)
-  const completedLoans = onchain ? Number(onchain[2]) : (profile?.completedLoans ?? 0)
-  const defaults = onchain ? Number(onchain[3]) : (profile?.defaults ?? 0)
+  const normalizedOnchainProfile = normalizeOnchainBorrowerProfile(
+    onchainProfile as OnchainBorrowerProfileResult | undefined
+  )
+  const tierNum = normalizedOnchainProfile?.creditTier ?? (profile?.creditTier ?? 0)
+  const completedLoans = normalizedOnchainProfile?.completedLoans ?? (profile?.completedLoans ?? 0)
+  const defaults = normalizedOnchainProfile?.defaults ?? (profile?.defaults ?? 0)
   const tierBadgeColors: Record<number, { bg: string; text: string }> = {
     0: { bg: '#e5e7eb', text: '#374151' },
     1: { bg: '#DBEAFE', text: '#1D4ED8' },

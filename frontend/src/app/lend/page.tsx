@@ -76,6 +76,24 @@ function calcMonthlyEMI(amountWei: bigint, tenureMonths: number, rateBps: number
   return emi.toFixed(6)
 }
 
+function calculateScheduledRepaymentETH(principalETH: number, tenureMonths: number, rateBps: number) {
+  if (principalETH <= 0 || tenureMonths <= 0) return 0
+
+  let remainingPrincipal = principalETH
+  let totalRepayment = 0
+
+  for (let remainingMonths = tenureMonths; remainingMonths > 0; remainingMonths -= 1) {
+    const principalPortion = remainingPrincipal / remainingMonths
+    const interestPortion = (remainingPrincipal * rateBps) / 10000 / 12
+    const emi = principalPortion + interestPortion
+
+    totalRepayment += emi
+    remainingPrincipal = Math.max(0, remainingPrincipal - principalPortion)
+  }
+
+  return totalRepayment
+}
+
 // ─── Lender Loan Card ────────────────────────────────────────────────────────
 
 function LoanStatusBadge({ loan }: { loan: ActiveLoan }) {
@@ -85,21 +103,27 @@ function LoanStatusBadge({ loan }: { loan: ActiveLoan }) {
 }
 
 function LenderLoanCard({ loan, ethPrice }: { loan: ActiveLoan; ethPrice: number }) {
+  const [currentTimestamp] = useState(() => Math.floor(Date.now() / 1000))
+
   const principalETH = Number(loan.principal) / 1e18
   const remainingETH = Number(loan.remainingPrincipal) / 1e18
   const repaidETH = Number(loan.totalRepaid) / 1e18
   const stakeETH = Number(loan.stakeAmount) / 1e18
-
-  const progressPct = loan.tenureMonths > 0
-    ? Math.min(100, Math.round((loan.installmentsPaid / loan.tenureMonths) * 100))
+  const scheduledRepaymentETH = calculateScheduledRepaymentETH(
+    principalETH,
+    loan.tenureMonths,
+    loan.interestRateBps,
+  )
+  const progressTargetETH = scheduledRepaymentETH > 0 ? scheduledRepaymentETH : principalETH
+  const repaidTowardsTargetETH = loan.isActive
+    ? Math.min(progressTargetETH, repaidETH)
+    : loan.isDefaulted
+      ? Math.min(progressTargetETH, repaidETH)
+      : progressTargetETH
+  const progressPct = progressTargetETH > 0
+    ? Math.min(100, Math.round((repaidTowardsTargetETH / progressTargetETH) * 100))
     : 0
-
-  const monthlyRate = loan.interestRateBps / 100 / 12 / 100
-  const totalRepayment = monthlyRate === 0
-    ? principalETH
-    : principalETH * monthlyRate * Math.pow(1 + monthlyRate, loan.tenureMonths) /
-      (Math.pow(1 + monthlyRate, loan.tenureMonths) - 1) * loan.tenureMonths
-  const totalInterest = Math.max(0, totalRepayment - principalETH)
+  const totalInterest = Math.max(0, scheduledRepaymentETH - principalETH)
 
   const nextDueDateStr = loan.nextDueDate && loan.isActive
     ? new Date(loan.nextDueDate * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -109,8 +133,9 @@ function LenderLoanCard({ loan, ethPrice }: { loan: ActiveLoan; ethPrice: number
     ? new Date(loan.startDate * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
     : '—'
 
-  const now = Date.now() / 1000
-  const daysLeft = loan.nextDueDate && loan.isActive ? Math.floor((loan.nextDueDate - now) / 86400) : null
+  const daysLeft = loan.nextDueDate && loan.isActive
+    ? Math.floor((loan.nextDueDate - currentTimestamp) / 86400)
+    : null
 
   return (
     <div
@@ -168,7 +193,7 @@ function LenderLoanCard({ loan, ethPrice }: { loan: ActiveLoan; ethPrice: number
         <div className="flex justify-between items-center mb-1">
           <span className="font-sticker text-xs" style={{ color: '#5a6178' }}>REPAYMENT PROGRESS</span>
           <span className="font-body text-xs" style={{ color: '#1A2340' }}>
-            {loan.installmentsPaid}/{loan.tenureMonths} installments
+            {repaidTowardsTargetETH.toFixed(5)}/{progressTargetETH.toFixed(5)} ETH received
           </span>
         </div>
         <div className="w-full h-4 rounded-full overflow-hidden" style={{ backgroundColor: '#e5e7eb', border: '2px solid #1A2340' }}>
@@ -180,7 +205,7 @@ function LenderLoanCard({ loan, ethPrice }: { loan: ActiveLoan; ethPrice: number
             }}
           />
         </div>
-        <div className="flex justify-between mt-1">
+      <div className="flex justify-between mt-1">
           <span className="font-body text-xs" style={{ color: '#5a6178' }}>0%</span>
           <span className="font-body text-xs font-medium" style={{ color: '#1A2340' }}>{progressPct}%</span>
           <span className="font-body text-xs" style={{ color: '#5a6178' }}>100%</span>
