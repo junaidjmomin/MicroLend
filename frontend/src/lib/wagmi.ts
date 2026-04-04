@@ -6,6 +6,6 @@ export const config = createConfig({
   chains: [sepolia],
   connectors: [injected()],
   transports: {
-    [sepolia.id]: http(),
+    [sepolia.id]: http('REMOVED_CREDENTIAL'),
   },
 })

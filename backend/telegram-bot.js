@@ -281,43 +281,62 @@ async function checkReminders() {
   }
 }
 
-// ── LoanFunded Event Listener ────────────────────
+// ── LoanFunded Event Polling (Alchemy HTTP doesn't support eth_newFilter) ──
+
+let lastCheckedBlock = 0;
+
+async function pollForFundedLoans() {
+  try {
+    const currentBlock = await provider.getBlockNumber();
+    if (lastCheckedBlock === 0) {
+      lastCheckedBlock = currentBlock - 100; // check last ~100 blocks on first run
+    }
+    if (currentBlock <= lastCheckedBlock) return;
+
+    const filter = contract.filters.LoanFunded();
+    const events = await contract.queryFilter(filter, lastCheckedBlock + 1, currentBlock);
+    lastCheckedBlock = currentBlock;
+
+    for (const event of events) {
+      const { loanId, lender, borrower, principal } = event.args;
+      console.log(`LoanFunded: Loan #${loanId} — Borrower: ${borrower} — Lender: ${lender}`);
+
+      const borrowerChatId = getChatIdForWallet(borrower);
+      if (borrowerChatId) {
+        bot.sendMessage(borrowerChatId, [
+          `🎉 *Your Loan Request Was Funded!*`,
+          '',
+          `Loan ID: *#${Number(loanId)}*`,
+          `Amount: *${formatETH(principal)} ETH*`,
+          `Lender: \`${lender.slice(0, 6)}...${lender.slice(-4)}\``,
+          '',
+          '📅 Your first EMI is due in 30 days.',
+          '💡 Visit MicroLend to view your repayment schedule.',
+        ].join('\n'), { parse_mode: 'Markdown' });
+      }
+
+      const lenderChatId = getChatIdForWallet(lender);
+      if (lenderChatId) {
+        bot.sendMessage(lenderChatId, [
+          `✅ *Loan Funded Successfully!*`,
+          '',
+          `Loan ID: *#${Number(loanId)}*`,
+          `Amount: *${formatETH(principal)} ETH*`,
+          `Borrower: \`${borrower.slice(0, 6)}...${borrower.slice(-4)}\``,
+          '',
+          '📊 Visit MicroLend to track repayment progress.',
+        ].join('\n'), { parse_mode: 'Markdown' });
+      }
+    }
+  } catch (e) {
+    console.error('LoanFunded poll error:', e.message);
+  }
+}
 
 async function listenForFundedLoans() {
-  console.log('Listening for LoanFunded events...');
-
-  contract.on('LoanFunded', async (loanId, requestId, lender, borrower, principal) => {
-    console.log(`LoanFunded: Loan #${loanId} — Borrower: ${borrower} — Lender: ${lender}`);
-
-    // Notify borrower if linked
-    const borrowerChatId = getChatIdForWallet(borrower);
-    if (borrowerChatId) {
-      bot.sendMessage(borrowerChatId, [
-        `🎉 *Your Loan Request Was Funded!*`,
-        '',
-        `Loan ID: *#${Number(loanId)}*`,
-        `Amount: *${formatETH(principal)} ETH*`,
-        `Lender: \`${lender.slice(0, 6)}...${lender.slice(-4)}\``,
-        '',
-        '📅 Your first EMI is due in 30 days.',
-        '💡 Visit MicroLend to view your repayment schedule.',
-      ].join('\n'), { parse_mode: 'Markdown' });
-    }
-
-    // Notify lender if linked
-    const lenderChatId = getChatIdForWallet(lender);
-    if (lenderChatId) {
-      bot.sendMessage(lenderChatId, [
-        `✅ *Loan Funded Successfully!*`,
-        '',
-        `Loan ID: *#${Number(loanId)}*`,
-        `Amount: *${formatETH(principal)} ETH*`,
-        `Borrower: \`${borrower.slice(0, 6)}...${borrower.slice(-4)}\``,
-        '',
-        '📊 Visit MicroLend to track repayment progress.',
-      ].join('\n'), { parse_mode: 'Markdown' });
-    }
-  });
+  console.log('Polling for LoanFunded events every 2 minutes...');
+  await pollForFundedLoans();
+  setInterval(pollForFundedLoans, 2 * 60 * 1000);
 }
 
 // ── Main ─────────────────────────────────────────
