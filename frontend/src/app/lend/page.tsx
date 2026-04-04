@@ -120,9 +120,10 @@ function LenderLoanCard({ loan, ethPrice }: { loan: ActiveLoan; ethPrice: number
     : loan.isDefaulted
       ? Math.min(progressTargetETH, repaidETH)
       : progressTargetETH
-  const progressPct = progressTargetETH > 0
-    ? Math.min(100, Math.round((repaidTowardsTargetETH / progressTargetETH) * 100))
+  const rawPct = progressTargetETH > 0
+    ? (repaidTowardsTargetETH / progressTargetETH) * 100
     : 0
+  const progressPct = rawPct >= 99.5 ? 100 : Math.floor(rawPct)
   const totalInterest = Math.max(0, scheduledRepaymentETH - principalETH)
 
   const nextDueDateStr = loan.nextDueDate && loan.isActive

@@ -54,9 +54,9 @@ function calculatePrincipalProgressETH(principalWei: string, remainingPrincipalW
   const principalETH = Number(BigInt(principalWei)) / 1e18
   const remainingETH = Number(BigInt(remainingPrincipalWei)) / 1e18
   const repaidPrincipalETH = Math.max(0, principalETH - remainingETH)
-  const progressPct = principalETH > 0
-    ? Math.min(100, Math.round((repaidPrincipalETH / principalETH) * 100))
-    : 0
+  // Use floor for active loans so it only shows 100% when truly complete
+  const rawPct = principalETH > 0 ? (repaidPrincipalETH / principalETH) * 100 : 0
+  const progressPct = rawPct >= 99.99 ? 100 : Math.floor(rawPct)
 
   return { principalETH, remainingETH, repaidPrincipalETH, progressPct }
 }
@@ -175,8 +175,10 @@ function LumpSumDialog({
       setTxError('Enter a valid amount.')
       return
     }
-    if (amountNum > remainingETH) {
-      setTxError(`Amount exceeds remaining principal (${remainingETH.toFixed(6)} ETH).`)
+    // Allow slightly more than remainingPrincipal to cover interest portion
+    const maxPayment = remainingETH * 1.2
+    if (amountNum > maxPayment) {
+      setTxError(`Amount too high. Remaining principal is ${remainingETH.toFixed(6)} ETH (+ interest).`)
       return
     }
     writeContract({
@@ -321,6 +323,14 @@ function LoanCard({
   const principalINR = principalETH * ethPrice
   const stakeETH = Number(BigInt(loan.stakeAmount)) / 1e18
 
+  // Detect dust: remaining principal is less than a normal EMI, use lump sum to clear it
+  const isDust = remainingETH > 0 && remainingETH < emiETH * 1.5
+  // For dust payments, add a small buffer for interest portion so the contract fully zeroes out
+  const dustPaymentWei = isDust
+    ? BigInt(loan.remainingPrincipal) + (BigInt(loan.remainingPrincipal) * BigInt(loan.interestRateBps) / 10000n / 12n) + 1000n
+    : 0n
+  const dustPaymentETH = Number(dustPaymentWei) / 1e18
+
   const nextDueDateStr = loan.nextDueDate
     ? new Date(loan.nextDueDate * 1000).toLocaleDateString('en-IN', {
         day: 'numeric',
@@ -331,13 +341,24 @@ function LoanCard({
 
   const handlePayEMI = () => {
     resetEMI()
-    writeEMI({
-      address: MICROLEND_ADDRESS,
-      abi: MICROLEND_ABI,
-      functionName: 'repayEMI',
-      args: [BigInt(loan.loanId)],
-      value: BigInt(loan.monthlyEMI),
-    })
+    if (isDust) {
+      // Use lumpSum to clear remaining dust + interest in one go
+      writeEMI({
+        address: MICROLEND_ADDRESS,
+        abi: MICROLEND_ABI,
+        functionName: 'repayLumpSum',
+        args: [BigInt(loan.loanId)],
+        value: dustPaymentWei,
+      })
+    } else {
+      writeEMI({
+        address: MICROLEND_ADDRESS,
+        abi: MICROLEND_ABI,
+        functionName: 'repayEMI',
+        args: [BigInt(loan.loanId)],
+        value: BigInt(loan.monthlyEMI),
+      })
+    }
   }
 
   const isEMIBusy = isEMIPending || isEMILoading
@@ -535,7 +556,9 @@ function LoanCard({
             ) : (
               <>
                 <HandCoins size={14} />
-                Pay EMI ({emiETH.toFixed(4)} ETH)
+                {isDust
+                  ? `Pay Remaining (${dustPaymentETH.toFixed(6)} ETH)`
+                  : `Pay EMI (${emiETH.toFixed(5)} ETH)`}
               </>
             )}
           </button>
