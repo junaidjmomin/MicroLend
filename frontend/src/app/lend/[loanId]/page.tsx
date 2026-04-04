@@ -148,12 +148,16 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
     fetchData()
   }, [numericLoanId])
 
-  const handleFund = () => {
+  const handleFund = async () => {
     if (!loan) return
 
     if (chainId !== sepolia.id) {
-      switchChain({ chainId: sepolia.id })
-      return
+      try {
+        await switchChain({ chainId: sepolia.id })
+      } catch (e) {
+        console.error('Failed to switch chain:', e)
+        return
+      }
     }
 
     writeContract({
