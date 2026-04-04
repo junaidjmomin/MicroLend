@@ -37,7 +37,7 @@ function normalizeBorrower(row) {
 // GET /api/borrower/:walletAddress
 router.get('/:walletAddress', (req, res) => {
   try {
-    const borrower = getOne('SELECT * FROM borrowers WHERE wallet_address = ?', [req.params.walletAddress]);
+    const borrower = getOne('SELECT * FROM borrowers WHERE LOWER(wallet_address) = LOWER(?)', [req.params.walletAddress]);
 
     if (!borrower) {
       return res.status(404).json({ error: 'Borrower not found' });
@@ -59,7 +59,7 @@ router.post('/register', (req, res) => {
       return res.status(400).json({ error: 'walletAddress is required' });
     }
 
-    const existing = getOne('SELECT id FROM borrowers WHERE wallet_address = ?', [walletAddress]);
+    const existing = getOne('SELECT id FROM borrowers WHERE LOWER(wallet_address) = LOWER(?)', [walletAddress]);
     if (existing) {
       runQuery(`
         UPDATE borrowers SET
@@ -75,7 +75,7 @@ router.post('/register', (req, res) => {
       `, [walletAddress, identityHash || null]);
     }
 
-    const borrower = getOne('SELECT * FROM borrowers WHERE wallet_address = ?', [walletAddress]);
+    const borrower = getOne('SELECT * FROM borrowers WHERE LOWER(wallet_address) = LOWER(?)', [walletAddress]);
     res.json({ success: true, borrower: normalizeBorrower(borrower) });
   } catch (error) {
     console.error('Register borrower error:', error);
@@ -89,7 +89,7 @@ router.put('/:walletAddress/profile', (req, res) => {
     const { walletAddress } = req.params;
     const { isVerified, identityHash, maxLoanCapWei } = req.body;
 
-    const existing = getOne('SELECT * FROM borrowers WHERE wallet_address = ?', [walletAddress]);
+    const existing = getOne('SELECT * FROM borrowers WHERE LOWER(wallet_address) = LOWER(?)', [walletAddress]);
     if (!existing) {
       return res.status(404).json({ error: 'Borrower not found' });
     }
@@ -116,7 +116,7 @@ router.put('/:walletAddress/profile', (req, res) => {
       runQuery(`UPDATE borrowers SET ${updates.join(', ')} WHERE wallet_address = ?`, params);
     }
 
-    const updated = getOne('SELECT * FROM borrowers WHERE wallet_address = ?', [walletAddress]);
+    const updated = getOne('SELECT * FROM borrowers WHERE LOWER(wallet_address) = LOWER(?)', [walletAddress]);
     res.json({ success: true, borrower: updated });
   } catch (error) {
     console.error('Update borrower error:', error);
@@ -130,7 +130,7 @@ router.put('/:walletAddress/profile', (req, res) => {
 router.post('/:walletAddress/register-onchain', async (req, res) => {
   try {
     const { walletAddress } = req.params;
-    const borrower = getOne('SELECT * FROM borrowers WHERE wallet_address = ?', [walletAddress]);
+    const borrower = getOne('SELECT * FROM borrowers WHERE LOWER(wallet_address) = LOWER(?)', [walletAddress]);
 
     if (!borrower) {
       return res.status(404).json({ error: 'Borrower not found in DB — complete onboarding first' });

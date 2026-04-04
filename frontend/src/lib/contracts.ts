@@ -124,6 +124,16 @@ export const MICROLEND_ABI = [
     "type": "event"
   },
   {
+    "anonymous": false,
+    "inputs": [
+      { "indexed": true, "internalType": "address", "name": "borrower", "type": "address" },
+      { "indexed": false, "internalType": "uint256", "name": "newStreak", "type": "uint256" },
+      { "indexed": false, "internalType": "uint8", "name": "streakLevel", "type": "uint8" }
+    ],
+    "name": "StreakUpdated",
+    "type": "event"
+  },
+  {
     "inputs": [{ "internalType": "uint256", "name": "", "type": "uint256" }],
     "name": "activeLoans",
     "outputs": [
@@ -156,7 +166,8 @@ export const MICROLEND_ABI = [
       { "internalType": "uint256", "name": "defaults", "type": "uint256" },
       { "internalType": "uint256", "name": "maxLoanCap", "type": "uint256" },
       { "internalType": "uint256", "name": "stakePercent", "type": "uint256" },
-      { "internalType": "uint256", "name": "registeredAt", "type": "uint256" }
+      { "internalType": "uint256", "name": "registeredAt", "type": "uint256" },
+      { "internalType": "uint256", "name": "consecutiveOnTimePayments", "type": "uint256" }
     ],
     "stateMutability": "view",
     "type": "function"
@@ -192,7 +203,8 @@ export const MICROLEND_ABI = [
           { "internalType": "uint256", "name": "defaults", "type": "uint256" },
           { "internalType": "uint256", "name": "maxLoanCap", "type": "uint256" },
           { "internalType": "uint256", "name": "stakePercent", "type": "uint256" },
-          { "internalType": "uint256", "name": "registeredAt", "type": "uint256" }
+          { "internalType": "uint256", "name": "registeredAt", "type": "uint256" },
+          { "internalType": "uint256", "name": "consecutiveOnTimePayments", "type": "uint256" }
         ],
         "internalType": "struct MicroLendCore.BorrowerProfile",
         "name": "",
@@ -206,6 +218,34 @@ export const MICROLEND_ABI = [
     "inputs": [{ "internalType": "address", "name": "borrower", "type": "address" }],
     "name": "getCreditTier",
     "outputs": [{ "internalType": "uint8", "name": "", "type": "uint8" }],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [{ "internalType": "address", "name": "borrower", "type": "address" }],
+    "name": "getConsecutiveOnTimePayments",
+    "outputs": [{ "internalType": "uint256", "name": "", "type": "uint256" }],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [{ "internalType": "address", "name": "borrower", "type": "address" }],
+    "name": "getStreakLevel",
+    "outputs": [{ "internalType": "uint8", "name": "", "type": "uint8" }],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [{ "internalType": "address", "name": "_sbt", "type": "address" }],
+    "name": "setSBTContract",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "sbtContract",
+    "outputs": [{ "internalType": "address", "name": "", "type": "address" }],
     "stateMutability": "view",
     "type": "function"
   },

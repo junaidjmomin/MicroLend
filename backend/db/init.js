@@ -86,6 +86,15 @@ function initTables() {
     )
   `);
 
+  db.run(`
+    CREATE TABLE IF NOT EXISTS telegram_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      wallet_address TEXT UNIQUE NOT NULL,
+      chat_id TEXT NOT NULL,
+      linked_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
   saveDb();
   console.log('Database tables initialized');
 }

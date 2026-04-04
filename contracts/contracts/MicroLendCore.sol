@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.20;
+pragma solidity ^0.8.24;
 
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+
+interface IMicroLendSBT {
+    function mintOrUpdate(address borrower) external;
+}
 
 contract MicroLendCore is Ownable, ReentrancyGuard {
     // ──────────────────────────────────────────────
@@ -17,6 +21,7 @@ contract MicroLendCore is Ownable, ReentrancyGuard {
         uint256 maxLoanCap; // in wei
         uint256 stakePercent; // e.g. 10 means 10%
         uint256 registeredAt;
+        uint256 consecutiveOnTimePayments;
     }
 
     struct LoanRequest {
@@ -60,6 +65,8 @@ contract MicroLendCore is Ownable, ReentrancyGuard {
     mapping(uint256 => ActiveLoan) public activeLoans;
     uint256 public loanCount;
 
+    address public sbtContract;
+
     // ──────────────────────────────────────────────
     // Events
     // ──────────────────────────────────────────────
@@ -73,12 +80,21 @@ contract MicroLendCore is Ownable, ReentrancyGuard {
     event DefaultMarked(uint256 indexed loanId, address indexed borrower, uint256 installmentsMissed);
     event StakeSlashed(uint256 indexed loanId, address indexed borrower, uint256 slashedAmount);
     event TierUpdated(address indexed borrower, uint8 oldTier, uint8 newTier);
+    event StreakUpdated(address indexed borrower, uint256 newStreak, uint8 streakLevel);
 
     // ──────────────────────────────────────────────
     // Constructor
     // ──────────────────────────────────────────────
 
     constructor() Ownable(msg.sender) {}
+
+    // ──────────────────────────────────────────────
+    // SBT Configuration
+    // ──────────────────────────────────────────────
+
+    function setSBTContract(address _sbt) external onlyOwner {
+        sbtContract = _sbt;
+    }
 
     // ──────────────────────────────────────────────
     // Borrower Registry
@@ -94,7 +110,8 @@ contract MicroLendCore is Ownable, ReentrancyGuard {
             defaults: 0,
             maxLoanCap: 0,
             stakePercent: 0,
-            registeredAt: block.timestamp
+            registeredAt: block.timestamp,
+            consecutiveOnTimePayments: 0
         });
 
         emit BorrowerRegistered(wallet, identityHash);
@@ -118,6 +135,15 @@ contract MicroLendCore is Ownable, ReentrancyGuard {
 
     function getCreditTier(address borrower) external view returns (uint8) {
         return borrowerProfiles[borrower].creditTier;
+    }
+
+    function getConsecutiveOnTimePayments(address borrower) external view returns (uint256) {
+        return borrowerProfiles[borrower].consecutiveOnTimePayments;
+    }
+
+    /// @notice Returns streak level 0-4: Tier 0 (0-2), Tier 1 (3-5), Tier 2 (6-11), Tier 3 (12-23), Tier 4 (24+)
+    function getStreakLevel(address borrower) external view returns (uint8) {
+        return _streakToLevel(borrowerProfiles[borrower].consecutiveOnTimePayments);
     }
 
     // ──────────────────────────────────────────────
@@ -240,6 +266,19 @@ contract MicroLendCore is Ownable, ReentrancyGuard {
         loan.remainingPrincipal -= principalPortion;
         loan.totalRepaid += msg.value;
         loan.installmentsPaid++;
+
+        // ── Streak tracking ──
+        BorrowerProfile storage profile = borrowerProfiles[msg.sender];
+        if (block.timestamp <= loan.nextDueDate) {
+            // On-time payment: increment streak
+            profile.consecutiveOnTimePayments++;
+        } else {
+            // Late payment: reset streak
+            profile.consecutiveOnTimePayments = 0;
+        }
+        uint8 newStreakLevel = _streakToLevel(profile.consecutiveOnTimePayments);
+        emit StreakUpdated(msg.sender, profile.consecutiveOnTimePayments, newStreakLevel);
+
         loan.nextDueDate = block.timestamp + 30 days;
 
         // Update stored EMI for reference
@@ -353,6 +392,8 @@ contract MicroLendCore is Ownable, ReentrancyGuard {
 
             BorrowerProfile storage profile = borrowerProfiles[loan.borrower];
             profile.defaults++;
+            // Reset streak on default
+            profile.consecutiveOnTimePayments = 0;
 
             uint8 oldTier = profile.creditTier;
             if (profile.creditTier > 1) {
@@ -411,6 +452,19 @@ contract MicroLendCore is Ownable, ReentrancyGuard {
         }
 
         emit LoanCompleted(loanId, loan.borrower, loan.lender);
+
+        // Mint or update SBT if contract is set
+        if (sbtContract != address(0)) {
+            try IMicroLendSBT(sbtContract).mintOrUpdate(loan.borrower) {} catch {}
+        }
+    }
+
+    function _streakToLevel(uint256 streak) internal pure returns (uint8) {
+        if (streak >= 24) return 4;
+        if (streak >= 12) return 3;
+        if (streak >= 6) return 2;
+        if (streak >= 3) return 1;
+        return 0;
     }
 
     /// @dev EMI = (remainingPrincipal / remainingMonths) + (remainingPrincipal * rateBps / 10000 / 12)

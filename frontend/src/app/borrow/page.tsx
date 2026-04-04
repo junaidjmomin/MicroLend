@@ -21,6 +21,8 @@ import {
 import { getBorrower, getETHPrice } from '@/lib/api'
 import { formatINR, tierLabel, riskBandColor, MICROLEND_ABI, MICROLEND_ADDRESS } from '@/lib/contracts'
 import { useReadContract, useReadContracts } from 'wagmi'
+import { CreditLadder } from '@/components/CreditLadder'
+import { CreditScoreNFT } from '@/components/CreditScoreNFT'
 
 interface BorrowerProfile {
   isVerified: boolean
@@ -40,6 +42,7 @@ interface BorrowerProfile {
 }
 
 type OnchainBorrowerProfileResult =
+  | readonly [boolean, bigint, bigint, bigint, bigint, bigint, bigint, bigint]
   | readonly [boolean, bigint, bigint, bigint, bigint, bigint, bigint]
   | {
       isVerified: boolean
@@ -49,6 +52,7 @@ type OnchainBorrowerProfileResult =
       maxLoanCap: bigint
       stakePercent: bigint
       registeredAt: bigint
+      consecutiveOnTimePayments?: bigint
     }
 
 function normalizeOnchainBorrowerProfile(result: OnchainBorrowerProfileResult | undefined) {
@@ -63,6 +67,7 @@ function normalizeOnchainBorrowerProfile(result: OnchainBorrowerProfileResult | 
       maxLoanCap: result[4],
       stakePercent: Number(result[5]),
       registeredAt: Number(result[6]),
+      consecutiveOnTimePayments: result.length > 7 ? Number(result[7]) : 0,
     }
   }
 
@@ -74,6 +79,7 @@ function normalizeOnchainBorrowerProfile(result: OnchainBorrowerProfileResult | 
     maxLoanCap: result.maxLoanCap,
     stakePercent: Number(result.stakePercent),
     registeredAt: Number(result.registeredAt),
+    consecutiveOnTimePayments: result.consecutiveOnTimePayments != null ? Number(result.consecutiveOnTimePayments) : 0,
   }
 }
 
@@ -375,6 +381,7 @@ export default function BorrowPage() {
   const tierNum = normalizedOnchainProfile?.creditTier ?? (profile?.creditTier ?? 0)
   const completedLoans = normalizedOnchainProfile?.completedLoans ?? (profile?.completedLoans ?? 0)
   const defaults = normalizedOnchainProfile?.defaults ?? (profile?.defaults ?? 0)
+  const streak = normalizedOnchainProfile?.consecutiveOnTimePayments ?? 0
   const tierBadgeColors: Record<number, { bg: string; text: string }> = {
     0: { bg: '#e5e7eb', text: '#374151' },
     1: { bg: '#DBEAFE', text: '#1D4ED8' },
@@ -548,6 +555,16 @@ export default function BorrowPage() {
                   {profile.analysis.explanation}
                 </p>
               </div>
+            )}
+
+            {/* Credit Score NFT */}
+            {allStepsComplete && address && (
+              <CreditScoreNFT address={address} />
+            )}
+
+            {/* Credit Ladder */}
+            {allStepsComplete && (
+              <CreditLadder streak={streak} />
             )}
 
             {/* Onboarding Steps */}
