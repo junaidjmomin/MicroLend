@@ -1,37 +1,40 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { use } from 'react'
+import { use, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useAccount, useWriteContract, useWaitForTransactionReceipt, useReadContract } from 'wagmi'
-import { Loader2, ExternalLink, CheckCircle, AlertCircle, ArrowLeft } from 'lucide-react'
+import { useAccount, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
+import { AlertCircle, ArrowLeft, CheckCircle, ExternalLink, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { getLoan, getETHPrice } from '@/lib/api'
-import { MICROLEND_ABI, MICROLEND_ADDRESS, formatETH, formatINR, bpsToPercent, tierLabel, tierColor } from '@/lib/contracts'
+import { getETHPrice } from '@/lib/api'
+import {
+  MICROLEND_ABI,
+  MICROLEND_ADDRESS,
+  bpsToPercent,
+  formatETH,
+  formatINR,
+  getOnchainBorrowerProfile,
+  getOnchainLoanRequest,
+  suggestedInterestRange,
+} from '@/lib/contracts'
 import { RiskBadge } from '@/components/ui/RiskBadge'
 import { TierBadge } from '@/components/ui/TierBadge'
 
 interface LoanDetail {
-  request_id: number
-  borrower_address: string
-  amount_wei: string
-  tenure_months: number
-  interest_rate_bps: number
+  requestId: number
+  borrowerAddress: `0x${string}`
+  amountWei: bigint
+  tenureMonths: number
+  interestRateBps: number
   purpose: string
-  stake_amount_wei: string
-  risk_band: string
-  credit_tier: number
-  completed_loans: number
+  stakeAmountWei: bigint
+  riskBand: string
+  creditTier: number
+  completedLoans: number
   defaults: number
-  stake_percent: number
-  suggested_interest_min: number
-  suggested_interest_max: number
-  explanation: string
-  is_active: boolean
-}
-
-function truncateAddress(addr: string) {
-  return addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : ''
+  stakePercent: number
+  suggestedInterestMin: number
+  suggestedInterestMax: number
+  isActive: boolean
 }
 
 interface EMIRow {
@@ -42,8 +45,12 @@ interface EMIRow {
   balance: number
 }
 
-function calcEMISchedule(amountWei: string, tenureMonths: number, rateBps: number): EMIRow[] {
-  const principal = Number(BigInt(amountWei || '0')) / 1e18
+function truncateAddress(addr: string) {
+  return addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : ''
+}
+
+function calcEMISchedule(amountWei: bigint, tenureMonths: number, rateBps: number): EMIRow[] {
+  const principal = Number(amountWei) / 1e18
   const monthlyRate = rateBps / 100 / 12 / 100
   const rows: EMIRow[] = []
   let balance = principal
@@ -53,56 +60,81 @@ function calcEMISchedule(amountWei: string, tenureMonths: number, rateBps: numbe
     : principal * monthlyRate * Math.pow(1 + monthlyRate, tenureMonths) /
       (Math.pow(1 + monthlyRate, tenureMonths) - 1)
 
-  for (let m = 1; m <= tenureMonths; m++) {
+  for (let month = 1; month <= tenureMonths; month++) {
     const interestPart = balance * monthlyRate
     const principalPart = emi - interestPart
     balance = Math.max(0, balance - principalPart)
+
     rows.push({
-      month: m,
+      month,
       principal: Number(principalPart.toFixed(8)),
       interest: Number(interestPart.toFixed(8)),
       total: Number(emi.toFixed(8)),
       balance: Number(balance.toFixed(8)),
     })
   }
+
   return rows
 }
 
 export default function FundLoanPage({ params }: { params: Promise<{ loanId: string }> }) {
   const { loanId } = use(params)
-  const { address, isConnected } = useAccount()
+  const numericLoanId = Number(loanId)
+  const { isConnected } = useAccount()
 
   const [loan, setLoan] = useState<LoanDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [ethPriceINR, setEthPriceINR] = useState<number>(0)
 
-  // Read from contract
-  const { data: contractLoan } = useReadContract({
-    address: MICROLEND_ADDRESS,
-    abi: MICROLEND_ABI,
-    functionName: 'loanRequests',
-    args: [BigInt(loanId)],
-  })
-
-  // Fund loan write
   const { writeContract, data: txHash, isPending: isTxPending, error: writeError } = useWriteContract()
-
-  // Wait for receipt
   const { isLoading: isConfirming, isSuccess: isFunded } = useWaitForTransactionReceipt({
     hash: txHash,
   })
 
   useEffect(() => {
     const fetchData = async () => {
+      if (!Number.isFinite(numericLoanId)) {
+        setError('Invalid loan id.')
+        setLoading(false)
+        return
+      }
+
       setLoading(true)
       setError(null)
+
       try {
-        const [loanRes, priceRes] = await Promise.all([
-          getLoan(loanId),
+        const [loanRequest, priceRes] = await Promise.all([
+          getOnchainLoanRequest(numericLoanId),
           getETHPrice(),
         ])
-        setLoan(loanRes.data)
+
+        if (!loanRequest) {
+          setError('This loan request could not be found on Sepolia.')
+          setLoading(false)
+          return
+        }
+
+        const borrowerProfile = await getOnchainBorrowerProfile(loanRequest.borrowerAddress)
+        const interestRange = suggestedInterestRange(borrowerProfile.riskBand)
+
+        setLoan({
+          requestId: loanRequest.requestId,
+          borrowerAddress: loanRequest.borrowerAddress,
+          amountWei: loanRequest.amountWei,
+          tenureMonths: loanRequest.tenureMonths,
+          interestRateBps: loanRequest.interestRateBps,
+          purpose: loanRequest.purpose,
+          stakeAmountWei: loanRequest.stakeAmountWei,
+          riskBand: borrowerProfile.riskBand,
+          creditTier: borrowerProfile.creditTier,
+          completedLoans: borrowerProfile.completedLoans,
+          defaults: borrowerProfile.defaults,
+          stakePercent: borrowerProfile.stakePercent,
+          suggestedInterestMin: interestRange.min,
+          suggestedInterestMax: interestRange.max,
+          isActive: loanRequest.isActive,
+        })
         setEthPriceINR(priceRes.data?.ethPriceINR ?? 0)
       } catch {
         setError('Failed to load loan details.')
@@ -110,23 +142,19 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
         setLoading(false)
       }
     }
+
     fetchData()
-  }, [loanId])
+  }, [numericLoanId])
 
   const handleFund = () => {
-    if (!loan && !contractLoan) return
-
-    // Use contract data if available, fallback to API data
-    const amountWei = contractLoan
-      ? (contractLoan as readonly [string, bigint, bigint, bigint, string, bigint, boolean, bigint])[1]
-      : BigInt(loan?.amount_wei ?? '0')
+    if (!loan) return
 
     writeContract({
       address: MICROLEND_ADDRESS,
       abi: MICROLEND_ABI,
       functionName: 'fundLoan',
-      args: [BigInt(loanId)],
-      value: typeof amountWei === 'bigint' ? amountWei : BigInt(amountWei),
+      args: [BigInt(loan.requestId)],
+      value: loan.amountWei,
     })
   }
 
@@ -147,29 +175,28 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
         <div className="card-retro p-8 text-center max-w-md w-full">
           <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
           <h2 className="font-display text-3xl text-[#1A2340] mb-2">Loan Not Found</h2>
-          <p className="font-heading text-[#1A2340]/60 mb-6">{error ?? 'This loan request could not be loaded.'}</p>
+          <p className="font-heading text-[#1A2340]/60 mb-6">
+            {error ?? 'This loan request could not be loaded.'}
+          </p>
           <Link href="/lend" className="btn-retro btn-retro-primary font-heading inline-block px-6 py-3">
-            ← Back to Marketplace
+            Back to Marketplace
           </Link>
         </div>
       </main>
     )
   }
 
-  const amountWei = BigInt(loan.amount_wei || '0')
-  const stakeWei = BigInt(loan.stake_amount_wei || '0')
-  const amountETH = formatETH(amountWei, 6)
-  const amountINR = formatINR((Number(amountWei) / 1e18) * ethPriceINR)
-  const stakeETH = formatETH(stakeWei, 6)
-  const interestPct = bpsToPercent(loan.interest_rate_bps)
-  const borrowerRate = (loan.interest_rate_bps / 100).toFixed(1)
-  const emiSchedule = calcEMISchedule(loan.amount_wei, loan.tenure_months, loan.interest_rate_bps)
-  const totalRepayment = emiSchedule.reduce((acc, r) => acc + r.total, 0)
-  const totalInterest = totalRepayment - Number(amountWei) / 1e18
-  const withinRange = loan.suggested_interest_min != null && loan.suggested_interest_max != null
-    ? Number(borrowerRate) >= loan.suggested_interest_min && Number(borrowerRate) <= loan.suggested_interest_max
-    : true
-
+  const amountETH = formatETH(loan.amountWei, 6)
+  const amountINR = formatINR((Number(loan.amountWei) / 1e18) * ethPriceINR)
+  const stakeETH = formatETH(loan.stakeAmountWei, 6)
+  const interestPct = bpsToPercent(loan.interestRateBps)
+  const borrowerRate = (loan.interestRateBps / 100).toFixed(1)
+  const emiSchedule = calcEMISchedule(loan.amountWei, loan.tenureMonths, loan.interestRateBps)
+  const totalRepayment = emiSchedule.reduce((acc, row) => acc + row.total, 0)
+  const totalInterest = totalRepayment - Number(loan.amountWei) / 1e18
+  const withinRange =
+    Number(borrowerRate) >= loan.suggestedInterestMin &&
+    Number(borrowerRate) <= loan.suggestedInterestMax
   const previewRows = emiSchedule.slice(0, Math.min(5, emiSchedule.length))
 
   if (isFunded && txHash) {
@@ -179,7 +206,7 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
           <CheckCircle className="w-16 h-16 text-white mx-auto mb-4" />
           <h2 className="font-display text-4xl text-white mb-3">LOAN FUNDED!</h2>
           <p className="font-heading text-white/90 mb-2">
-            You've successfully funded {amountETH} ETH to this borrower.
+            You successfully funded {amountETH} ETH to this borrower.
           </p>
           <p className="font-sticker text-white/70 text-xs mb-6 break-all">Tx: {txHash}</p>
           <div className="flex flex-col gap-3">
@@ -192,7 +219,7 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
               View on Etherscan <ExternalLink className="w-4 h-4" />
             </a>
             <Link href="/lend" className="btn-retro btn-retro-secondary font-heading py-3 px-6 text-white border-white">
-              ← Back to Marketplace
+              Back to Marketplace
             </Link>
           </div>
         </div>
@@ -203,29 +230,30 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
   return (
     <main className="min-h-screen bg-[#FAFAF5] py-12 px-4">
       <div className="max-w-4xl mx-auto">
-        {/* Back link */}
-        <Link href="/lend" className="inline-flex items-center gap-1 font-heading text-[#1A2340]/60 hover:text-[#1A2340] mb-6 text-sm">
+        <Link
+          href="/lend"
+          className="inline-flex items-center gap-1 font-heading text-[#1A2340]/60 hover:text-[#1A2340] mb-6 text-sm"
+        >
           <ArrowLeft className="w-4 h-4" /> Back to Marketplace
         </Link>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left: Loan details (2/3 width) */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Header card */}
             <div className="card-retro p-6">
               <div className="flex items-start justify-between gap-3 mb-4">
                 <div>
-                  <p className="font-sticker text-xs text-[#1A2340]/50 mb-1">LOAN REQUEST #{loan.request_id}</p>
+                  <p className="font-sticker text-xs text-[#1A2340]/50 mb-1">
+                    LOAN REQUEST #{loan.requestId}
+                  </p>
                   <h1 className="font-display text-4xl text-[#1A2340]">{amountETH} ETH</h1>
                   <p className="font-heading text-[#1A2340]/60 text-sm">≈ {amountINR}</p>
                 </div>
                 <div className="flex flex-col gap-2 items-end">
-                  <RiskBadge band={loan.risk_band ?? 'moderate'} />
-                  <TierBadge tier={loan.credit_tier ?? 0} />
+                  <RiskBadge band={loan.riskBand} />
+                  <TierBadge tier={loan.creditTier} />
                 </div>
               </div>
 
-              {/* Loan metrics */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div className="bg-[#FAFAF5] border-2 border-[#1A2340]/10 rounded-xl p-3">
                   <p className="font-sticker text-[10px] text-[#1A2340]/50">INTEREST RATE</p>
@@ -233,7 +261,7 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
                 </div>
                 <div className="bg-[#FAFAF5] border-2 border-[#1A2340]/10 rounded-xl p-3">
                   <p className="font-sticker text-[10px] text-[#1A2340]/50">TENURE</p>
-                  <p className="font-heading font-bold text-[#1A2340]">{loan.tenure_months} months</p>
+                  <p className="font-heading font-bold text-[#1A2340]">{loan.tenureMonths} months</p>
                 </div>
                 <div className="bg-[#FAFAF5] border-2 border-[#1A2340]/10 rounded-xl p-3">
                   <p className="font-sticker text-[10px] text-[#1A2340]/50">STAKE LOCKED</p>
@@ -241,67 +269,66 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
                 </div>
               </div>
 
-              {/* Purpose */}
-              {loan.purpose && (
+              {loan.purpose.trim() && (
                 <div className="mt-4 border-l-4 border-[#00AECC] bg-[#00AECC]/10 rounded-r-xl p-4">
                   <p className="font-sticker text-xs text-[#1A2340]/60 mb-1">PURPOSE</p>
-                  <p className="font-heading text-[#1A2340] italic">"{loan.purpose}"</p>
+                  <p className="font-heading text-[#1A2340] italic">
+                    &quot;{loan.purpose}&quot;
+                  </p>
                 </div>
               )}
             </div>
 
-            {/* Borrower profile card */}
             <div className="card-retro p-6">
               <h2 className="font-display text-2xl text-[#1A2340] mb-4">Borrower Profile</h2>
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-[#00AECC] border-3 border-[#1A2340] flex items-center justify-center font-display text-white text-lg">
-                  {loan.borrower_address?.slice(2, 4).toUpperCase() ?? '??'}
+                  {loan.borrowerAddress.slice(2, 4).toUpperCase()}
                 </div>
                 <div>
-                  <p className="font-heading font-semibold text-[#1A2340]">{truncateAddress(loan.borrower_address)}</p>
-                  <TierBadge tier={loan.credit_tier ?? 0} />
+                  <p className="font-heading font-semibold text-[#1A2340]">
+                    {truncateAddress(loan.borrowerAddress)}
+                  </p>
+                  <TierBadge tier={loan.creditTier} />
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div className="bg-green-50 border-2 border-green-200 rounded-xl p-3 text-center">
-                  <p className="font-display text-3xl text-green-700">{loan.completed_loans ?? 0}</p>
+                  <p className="font-display text-3xl text-green-700">{loan.completedLoans}</p>
                   <p className="font-sticker text-[10px] text-green-600">COMPLETED</p>
                 </div>
                 <div className="bg-red-50 border-2 border-red-200 rounded-xl p-3 text-center">
-                  <p className="font-display text-3xl text-red-700">{loan.defaults ?? 0}</p>
+                  <p className="font-display text-3xl text-red-700">{loan.defaults}</p>
                   <p className="font-sticker text-[10px] text-red-600">DEFAULTS</p>
                 </div>
                 <div className="bg-[#F5C518]/20 border-2 border-[#F5C518] rounded-xl p-3 text-center">
-                  <p className="font-display text-3xl text-[#1A2340]">{loan.stake_percent ?? 0}%</p>
+                  <p className="font-display text-3xl text-[#1A2340]">{loan.stakePercent}%</p>
                   <p className="font-sticker text-[10px] text-[#1A2340]/60">STAKE %</p>
                 </div>
               </div>
 
-              {/* Interest range assessment */}
-              {loan.suggested_interest_min != null && (
-                <div className={cn(
+              <div
+                className={cn(
                   'mt-4 rounded-xl p-3 text-sm font-heading border-2',
                   withinRange
                     ? 'bg-green-50 border-green-300 text-green-800'
                     : 'bg-yellow-50 border-yellow-300 text-yellow-800'
-                )}>
-                  <span className="font-sticker text-xs block mb-1">INTEREST RATE ASSESSMENT</span>
-                  System suggests {loan.suggested_interest_min}–{loan.suggested_interest_max}% · Borrower requests {borrowerRate}%
-                  {withinRange ? ' ✓ Within range' : ' ⚠ Outside suggested range'}
-                </div>
-              )}
+                )}
+              >
+                <span className="font-sticker text-xs block mb-1">INTEREST RATE ASSESSMENT</span>
+                System suggests {loan.suggestedInterestMin}-{loan.suggestedInterestMax}% and the borrower requests {borrowerRate}%.
+                {withinRange ? ' This sits inside the suggested band.' : ' This sits outside the suggested band.'}
+              </div>
 
-              {/* AI explanation */}
-              {loan.explanation && (
-                <div className="mt-4 border-l-4 border-[#F5C518] bg-[#F5C518]/10 rounded-r-xl p-3">
-                  <p className="font-sticker text-xs text-[#1A2340]/60 mb-1">RISK ASSESSMENT</p>
-                  <p className="font-heading text-[#1A2340] text-sm italic">"{loan.explanation}"</p>
-                </div>
-              )}
+              <div className="mt-4 border-l-4 border-[#F5C518] bg-[#F5C518]/10 rounded-r-xl p-3">
+                <p className="font-sticker text-xs text-[#1A2340]/60 mb-1">RISK ASSESSMENT</p>
+                <p className="font-heading text-[#1A2340] text-sm italic">
+                  Risk band is derived from the borrower&apos;s on-chain stake requirement and repayment history.
+                </p>
+              </div>
             </div>
 
-            {/* EMI schedule card */}
             <div className="card-retro p-6">
               <h2 className="font-display text-2xl text-[#1A2340] mb-4">
                 EMI Schedule Preview
@@ -323,7 +350,7 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
                     </tr>
                   </thead>
                   <tbody>
-                    {previewRows.map(row => (
+                    {previewRows.map((row) => (
                       <tr key={row.month} className="border-b border-[#1A2340]/10 hover:bg-[#FAFAF5] transition-colors">
                         <td className="font-heading py-2 pr-3 text-[#1A2340]">Month {row.month}</td>
                         <td className="font-heading py-2 pr-3 text-right text-[#1A2340]">{row.principal.toFixed(6)}</td>
@@ -339,19 +366,16 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
             </div>
           </div>
 
-          {/* Right: Funding action panel (1/3 width) */}
           <div className="lg:col-span-1">
             <div className="card-retro p-6 sticky top-6">
               <h2 className="font-display text-2xl text-[#1A2340] mb-4">Fund This Loan</h2>
 
-              {/* Amount to send */}
               <div className="bg-[#F5C518] border-2 border-[#1A2340] rounded-xl p-4 mb-4 text-center">
                 <p className="font-sticker text-xs text-[#1A2340]/70 mb-1">YOU SEND EXACTLY</p>
                 <p className="font-display text-3xl text-[#1A2340]">{amountETH} ETH</p>
                 <p className="font-heading text-[#1A2340]/60 text-sm">≈ {amountINR}</p>
               </div>
 
-              {/* Estimated returns */}
               <div className="bg-[#FAFAF5] border-2 border-[#1A2340]/10 rounded-xl p-4 mb-4">
                 <p className="font-sticker text-xs text-[#1A2340]/50 mb-2">ESTIMATED RETURNS</p>
                 <div className="space-y-1 text-sm font-heading">
@@ -364,25 +388,22 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
                     <span className="font-semibold text-[#7AC943]">+{totalInterest.toFixed(6)} ETH</span>
                   </div>
                   <div className="flex justify-between border-t border-[#1A2340]/10 pt-1 mt-1">
-                    <span className="font-semibold text-[#1A2340]">Total over {loan.tenure_months}mo</span>
+                    <span className="font-semibold text-[#1A2340]">Total over {loan.tenureMonths}mo</span>
                     <span className="font-bold text-[#1A2340]">{totalRepayment.toFixed(6)} ETH</span>
                   </div>
                 </div>
               </div>
 
-              {/* Stake note */}
               <div className="bg-[#00AECC]/10 border-2 border-[#00AECC] rounded-xl p-3 mb-5 text-xs font-heading text-[#1A2340]">
-                Borrower has locked {stakeETH} ETH as collateral stake — skin in the game!
+                Borrower has locked {stakeETH} ETH as collateral stake.
               </div>
 
-              {/* Wallet not connected */}
               {!isConnected && (
                 <div className="bg-yellow-50 border-2 border-yellow-300 rounded-xl p-3 mb-4 text-sm font-heading text-yellow-800">
                   Connect your wallet to fund this loan.
                 </div>
               )}
 
-              {/* Write error */}
               {writeError && (
                 <div className="flex items-start gap-2 bg-red-50 border-2 border-red-300 rounded-xl p-3 mb-4 text-red-700 font-heading text-xs">
                   <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -390,11 +411,10 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
                 </div>
               )}
 
-              {/* Fund button */}
               {!isFunded && (
                 <button
                   onClick={handleFund}
-                  disabled={!isConnected || isTxPending || isConfirming || !loan.is_active}
+                  disabled={!isConnected || isTxPending || isConfirming || !loan.isActive}
                   className="btn-retro btn-retro-accent w-full font-heading text-lg py-3 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {isTxPending || isConfirming ? (
@@ -402,7 +422,7 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
                       <Loader2 className="w-5 h-5 animate-spin" />
                       {isTxPending ? 'Confirm in wallet...' : 'Confirming...'}
                     </>
-                  ) : !loan.is_active ? (
+                  ) : !loan.isActive ? (
                     'Loan No Longer Active'
                   ) : (
                     `Fund ${amountETH} ETH`
@@ -410,7 +430,6 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
                 </button>
               )}
 
-              {/* Tx hash pending */}
               {txHash && !isFunded && (
                 <div className="mt-3 text-center">
                   <a

@@ -156,18 +156,20 @@
 
 /* ========== Comic-Book Aesthetic ========== */
 
-/* Hard shadow cards */
-.card-retro {
-  background: white;
-  border: 3px solid var(--color-dark);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-hard);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
+@layer components {
+  /* Hard shadow cards */
+  .card-retro {
+    background: white;
+    border: 3px solid var(--color-dark);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-hard);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
 
-.card-retro:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 10px 10px 0px var(--color-dark);
+  .card-retro:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 10px 10px 0px var(--color-dark);
+  }
 }
 
 /* Comic text stroke */

@@ -1,3 +1,6 @@
+import { createPublicClient, http, type Address } from 'viem'
+import { sepolia } from 'viem/chains'
+
 export const MICROLEND_ADDRESS = (process.env.NEXT_PUBLIC_CONTRACT_ADDRESS || '0x0000000000000000000000000000000000000000') as `0x${string}`
 
 export const MICROLEND_ABI = [
@@ -347,4 +350,235 @@ export function riskBandColor(band: string): string {
     case 'high': return 'text-red-600'
     default: return 'text-gray-600'
   }
+}
+
+const publicClient = createPublicClient({
+  chain: sepolia,
+  transport: http(sepolia.rpcUrls.default.http[0]),
+})
+
+type LoanRequestResult = readonly [
+  Address,
+  bigint,
+  bigint,
+  bigint,
+  string,
+  bigint,
+  boolean,
+  bigint,
+]
+
+type BorrowerProfileResult = readonly [
+  boolean,
+  bigint,
+  bigint,
+  bigint,
+  bigint,
+  bigint,
+  bigint,
+]
+
+export interface OnchainBorrowerProfile {
+  isVerified: boolean
+  creditTier: number
+  completedLoans: number
+  defaults: number
+  maxLoanCapWei: bigint
+  stakePercent: number
+  registeredAt: number
+  riskBand: 'low' | 'moderate' | 'high'
+}
+
+export interface OnchainLoanRequest {
+  requestId: number
+  borrowerAddress: Address
+  amountWei: bigint
+  tenureMonths: number
+  interestRateBps: number
+  purpose: string
+  stakeAmountWei: bigint
+  isActive: boolean
+  createdAt: number
+}
+
+export interface OnchainMarketplaceLoan extends OnchainLoanRequest {
+  borrowerProfile: OnchainBorrowerProfile
+  suggestedInterestMin: number
+  suggestedInterestMax: number
+}
+
+export function deriveRiskBand(stakePercent: number): 'low' | 'moderate' | 'high' {
+  if (stakePercent <= 10) return 'low'
+  if (stakePercent >= 60) return 'high'
+  return 'moderate'
+}
+
+export function suggestedInterestRange(band: string): { min: number; max: number } {
+  switch (band) {
+    case 'low':
+      return { min: 8, max: 10 }
+    case 'high':
+      return { min: 14, max: 18 }
+    default:
+      return { min: 10, max: 14 }
+  }
+}
+
+function mapBorrowerProfile(result: BorrowerProfileResult): OnchainBorrowerProfile {
+  const [
+    isVerified,
+    creditTier,
+    completedLoans,
+    defaults,
+    maxLoanCapWei,
+    stakePercent,
+    registeredAt,
+  ] = result
+
+  return {
+    isVerified,
+    creditTier: Number(creditTier),
+    completedLoans: Number(completedLoans),
+    defaults: Number(defaults),
+    maxLoanCapWei,
+    stakePercent: Number(stakePercent),
+    registeredAt: Number(registeredAt),
+    riskBand: deriveRiskBand(Number(stakePercent)),
+  }
+}
+
+function mapLoanRequest(requestId: number, result: LoanRequestResult): OnchainLoanRequest {
+  const [
+    borrowerAddress,
+    amountWei,
+    tenureMonths,
+    interestRateBps,
+    purpose,
+    stakeAmountWei,
+    isActive,
+    createdAt,
+  ] = result
+
+  return {
+    requestId,
+    borrowerAddress,
+    amountWei,
+    tenureMonths: Number(tenureMonths),
+    interestRateBps: Number(interestRateBps),
+    purpose,
+    stakeAmountWei,
+    isActive,
+    createdAt: Number(createdAt),
+  }
+}
+
+function emptyBorrowerProfile(): OnchainBorrowerProfile {
+  return {
+    isVerified: false,
+    creditTier: 0,
+    completedLoans: 0,
+    defaults: 0,
+    maxLoanCapWei: 0n,
+    stakePercent: 0,
+    registeredAt: 0,
+    riskBand: 'moderate',
+  }
+}
+
+export async function getOnchainBorrowerProfile(
+  borrowerAddress: Address
+): Promise<OnchainBorrowerProfile> {
+  const result = await publicClient.readContract({
+    address: MICROLEND_ADDRESS,
+    abi: MICROLEND_ABI,
+    functionName: 'getBorrowerProfile',
+    args: [borrowerAddress],
+  })
+
+  return mapBorrowerProfile(result as BorrowerProfileResult)
+}
+
+export async function getOnchainLoanRequest(
+  requestId: number
+): Promise<OnchainLoanRequest | null> {
+  const result = await publicClient.readContract({
+    address: MICROLEND_ADDRESS,
+    abi: MICROLEND_ABI,
+    functionName: 'loanRequests',
+    args: [BigInt(requestId)],
+  })
+
+  const loanRequest = mapLoanRequest(requestId, result as LoanRequestResult)
+
+  if (!loanRequest.borrowerAddress || loanRequest.borrowerAddress === '0x0000000000000000000000000000000000000000') {
+    return null
+  }
+
+  return loanRequest
+}
+
+export async function getOnchainMarketplace(): Promise<OnchainMarketplaceLoan[]> {
+  const requestCount = Number(
+    await publicClient.readContract({
+      address: MICROLEND_ADDRESS,
+      abi: MICROLEND_ABI,
+      functionName: 'requestCount',
+    })
+  )
+
+  if (requestCount === 0) return []
+
+  const requestIds = Array.from({ length: requestCount }, (_, index) => requestCount - index - 1)
+
+  const requestResults = await publicClient.multicall({
+    allowFailure: true,
+    contracts: requestIds.map((requestId) => ({
+      address: MICROLEND_ADDRESS,
+      abi: MICROLEND_ABI,
+      functionName: 'loanRequests',
+      args: [BigInt(requestId)],
+    })),
+  })
+
+  const activeRequests = requestResults.flatMap((result, index) => {
+    if (result.status !== 'success') return []
+
+    const loanRequest = mapLoanRequest(
+      requestIds[index],
+      result.result as LoanRequestResult
+    )
+
+    return loanRequest.isActive ? [loanRequest] : []
+  })
+
+  if (activeRequests.length === 0) return []
+
+  const borrowerProfiles = await publicClient.multicall({
+    allowFailure: true,
+    contracts: activeRequests.map((request) => ({
+      address: MICROLEND_ADDRESS,
+      abi: MICROLEND_ABI,
+      functionName: 'getBorrowerProfile',
+      args: [request.borrowerAddress],
+    })),
+  })
+
+  return activeRequests.map((request, index) => {
+    const borrowerProfile = borrowerProfiles[index]?.status === 'success'
+      ? mapBorrowerProfile(borrowerProfiles[index].result as BorrowerProfileResult)
+      : emptyBorrowerProfile()
+
+    const interestRange = suggestedInterestRange(borrowerProfile.riskBand)
+
+    return {
+      ...request,
+      borrowerProfile,
+      suggestedInterestMin: interestRange.min,
+      suggestedInterestMax: interestRange.max,
+    }
+  })
+}
+
+export async function getSepoliaEthBalance(address: Address): Promise<bigint> {
+  return publicClient.getBalance({ address })
 }
