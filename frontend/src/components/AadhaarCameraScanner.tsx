@@ -5,13 +5,13 @@ import { Camera, X, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react'
 import type { IScannerControls } from '@zxing/browser'
 
 interface AadhaarCameraScannerProps {
-  onCapture: (file: File) => void
+  /** Called with the raw decoded QR string — no image capture needed */
+  onQrDetected: (qrData: string) => void
   onClose: () => void
 }
 
-export function AadhaarCameraScanner({ onCapture, onClose }: AadhaarCameraScannerProps) {
+export function AadhaarCameraScanner({ onQrDetected, onClose }: AadhaarCameraScannerProps) {
   const videoRef    = useRef<HTMLVideoElement>(null)
-  const captureRef  = useRef<HTMLCanvasElement>(null)
   // Store ZXing controls so we can call controls.stop() cleanly
   const controlsRef = useRef<IScannerControls | null>(null)
   const detectedRef = useRef(false)
@@ -20,23 +20,6 @@ export function AadhaarCameraScanner({ onCapture, onClose }: AadhaarCameraScanne
   const [errorMsg,  setErrorMsg]  = useState<string | null>(null)
   const [cameras,   setCameras]   = useState<MediaDeviceInfo[]>([])
   const [activeCam, setActiveCam] = useState<string | undefined>(undefined)
-
-  // ── Capture full-res PNG from current video frame ─────────────────────
-  const captureFrame = useCallback((): Promise<File | null> => {
-    return new Promise(resolve => {
-      const vid = videoRef.current
-      const cap = captureRef.current
-      if (!vid || !cap) return resolve(null)
-      cap.width  = vid.videoWidth  || 1280
-      cap.height = vid.videoHeight || 720
-      const ctx = cap.getContext('2d')
-      if (!ctx) return resolve(null)
-      ctx.drawImage(vid, 0, 0, cap.width, cap.height)
-      cap.toBlob(blob => {
-        resolve(blob ? new File([blob], 'aadhaar-qr.png', { type: 'image/png' }) : null)
-      }, 'image/png', 1.0)
-    })
-  }, [])
 
   // ── Start ZXing ────────────────────────────────────────────────────────
   const startScanner = useCallback(async (deviceId?: string) => {
@@ -75,7 +58,7 @@ export function AadhaarCameraScanner({ onCapture, onClose }: AadhaarCameraScanne
       const controls = await reader.decodeFromVideoDevice(
         selectedId,
         vid,
-        async (result, _err, ctrl) => {
+        (result, _err, ctrl) => {
           if (!result || detectedRef.current) return
           const text = result.getText()
           // Aadhaar Secure QR is always a very long numeric string
@@ -85,8 +68,8 @@ export function AadhaarCameraScanner({ onCapture, onClose }: AadhaarCameraScanne
           ctrl.stop()
           setScanState('detected')
 
-          const file = await captureFrame()
-          if (file) setTimeout(() => onCapture(file), 500)
+          // Pass the raw decoded QR string directly — no image round-trip
+          setTimeout(() => onQrDetected(text), 500)
         },
       )
 
@@ -96,7 +79,7 @@ export function AadhaarCameraScanner({ onCapture, onClose }: AadhaarCameraScanne
       setErrorMsg(msg)
       setScanState('error')
     }
-  }, [captureFrame, onCapture])
+  }, [onQrDetected])
 
   // ── Re-start when active camera changes ───────────────────────────────
   useEffect(() => {
@@ -131,7 +114,6 @@ export function AadhaarCameraScanner({ onCapture, onClose }: AadhaarCameraScanne
         {/* Video — owned entirely by ZXing, never touched by React */}
         <div className="relative bg-black" style={{ aspectRatio: '4/3' }}>
           <video ref={videoRef} className="w-full h-full object-cover" playsInline muted />
-          <canvas ref={captureRef} style={{ display: 'none' }} />
 
           {/* Scanning overlay */}
           {scanState === 'scanning' && (
@@ -166,6 +148,7 @@ export function AadhaarCameraScanner({ onCapture, onClose }: AadhaarCameraScanne
               <CheckCircle2 size={60} color="#7AC943" />
               <span className="font-heading text-3xl text-white">QR DETECTED!</span>
               <Loader2 size={22} color="#F5C518" className="animate-spin" />
+              <span className="font-sticker text-sm text-white/70">Generating ZK proof…</span>
             </div>
           )}
 

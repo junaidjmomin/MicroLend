@@ -22,16 +22,9 @@ Respond in this exact JSON format:
   "eligible": true/false,
   "risk_band": "low" | "moderate" | "high",
   "max_loan_cap_inr": number,
-  "recommended_tenure_months": number,
   "stake_percent": 10 | 30 | 60,
   "monthly_repayment_capacity_inr": number,
-  "explanation": "2-3 sentence explanation of why this assessment was made",
-  "metrics_summary": {
-    "monthly_avg_inflow": number,
-    "salary_consistency": "high" | "moderate" | "low",
-    "expense_ratio": number,
-    "balance_stability": "stable" | "moderate" | "volatile"
-  }
+  "explanation": "2-3 sentence explanation of why this assessment was made"
 }
 
 Rules:
@@ -87,16 +80,9 @@ function fallbackAnalysis(metrics, requestedLoanAmountINR) {
     eligible,
     risk_band: riskBand,
     max_loan_cap_inr: maxCap,
-    recommended_tenure_months: riskBand === 'low' ? 6 : riskBand === 'moderate' ? 3 : 1,
     stake_percent: stakePercent,
     monthly_repayment_capacity_inr: Math.round(monthlyInflow * 0.3),
     explanation: `Fallback analysis: Monthly inflow of ₹${monthlyInflow} against requested ₹${requestedLoanAmountINR}. Risk classified as ${riskBand}.`,
-    metrics_summary: {
-      monthly_avg_inflow: monthlyInflow,
-      salary_consistency: 'moderate',
-      expense_ratio: metrics.expense_to_income_ratio || 0,
-      balance_stability: 'moderate',
-    },
   };
 }
 

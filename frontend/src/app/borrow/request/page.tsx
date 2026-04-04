@@ -25,18 +25,20 @@ import {
 interface BorrowerProfile {
   isVerified: boolean
   creditTier: number
-  maxLoanCap: string
+  maxLoanCapINR: number
   stakePercent: number
   hasStatement?: boolean
   analysis?: {
     risk_band: string
-    recommended_cap_inr: number
+    max_loan_cap_inr: number
     stake_percent: number
     explanation: string
   } | null
 }
 
 const TENURE_OPTIONS = [1, 2, 3, 6, 12]
+const TENURE_MIN = 1
+const TENURE_MAX = 60
 
 const RISK_RATE_HINTS: Record<string, { min: number; max: number; label: string }> = {
   low: { min: 8, max: 10, label: '8–10%' },
@@ -108,10 +110,11 @@ export default function RequestLoanPage() {
 
   if (!isConnected) return <ConnectPrompt />
 
-  // Derived values
-  const maxCapWei = profile?.maxLoanCap ? BigInt(profile.maxLoanCap) : 0n
-  const maxCapETH = Number(maxCapWei) / 1e18
-  const stakePercent = profile?.stakePercent ?? 20
+  // Derived values — max cap stored as INR, convert to ETH with live price
+  const maxCapINR = profile?.maxLoanCapINR ?? profile?.analysis?.max_loan_cap_inr ?? 0
+  const maxCapETH = ethPrice > 0 && maxCapINR > 0 ? maxCapINR / ethPrice : 0
+  const maxCapWei = BigInt(Math.round(maxCapETH * 1e18))
+  const stakePercent = profile?.stakePercent ?? profile?.analysis?.stake_percent ?? 20
   const riskBand = profile?.analysis?.risk_band ?? 'moderate'
   const rateHint = RISK_RATE_HINTS[riskBand] ?? RISK_RATE_HINTS.moderate
 
@@ -293,7 +296,7 @@ export default function RequestLoanPage() {
                 <label className="font-heading text-lg block mb-2" style={{ color: '#1A2340' }}>
                   Tenure (Months)
                 </label>
-                <div className="flex gap-2 flex-wrap">
+                <div className="flex gap-2 flex-wrap items-center">
                   {TENURE_OPTIONS.map((t) => (
                     <button
                       key={t}
@@ -308,7 +311,33 @@ export default function RequestLoanPage() {
                       {t}m
                     </button>
                   ))}
+
+                  {/* Custom tenure input */}
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      min={TENURE_MIN}
+                      max={TENURE_MAX}
+                      placeholder="Custom"
+                      value={TENURE_OPTIONS.includes(tenure) ? '' : tenure}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value)
+                        if (!isNaN(v) && v >= TENURE_MIN && v <= TENURE_MAX) setTenure(v)
+                      }}
+                      className="font-heading text-sm rounded-xl px-3 py-2 w-24 outline-none focus:ring-2"
+                      style={{
+                        border: `2px solid ${!TENURE_OPTIONS.includes(tenure) ? '#00AECC' : '#1A2340'}`,
+                        backgroundColor: !TENURE_OPTIONS.includes(tenure) ? '#e8f9fc' : 'white',
+                        color: '#1A2340',
+                        boxShadow: '2px 2px 0 #1A2340',
+                      }}
+                    />
+                    <span className="font-heading text-sm" style={{ color: '#1A2340' }}>m</span>
+                  </div>
                 </div>
+                <p className="font-body text-xs mt-1" style={{ color: '#5a6178' }}>
+                  {TENURE_MIN}–{TENURE_MAX} months · selected: <strong>{tenure}m</strong>
+                </p>
               </div>
 
               {/* Interest rate */}
