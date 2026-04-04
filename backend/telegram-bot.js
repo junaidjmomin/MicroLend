@@ -289,12 +289,19 @@ async function pollForFundedLoans() {
   try {
     const currentBlock = await provider.getBlockNumber();
     if (lastCheckedBlock === 0) {
-      lastCheckedBlock = currentBlock - 100; // check last ~100 blocks on first run
+      lastCheckedBlock = currentBlock - 5; // only check last few blocks on first run
     }
     if (currentBlock <= lastCheckedBlock) return;
 
+    // Alchemy free tier limits eth_getLogs to 10 blocks per request — chunk it
+    const CHUNK = 10;
     const filter = contract.filters.LoanFunded();
-    const events = await contract.queryFilter(filter, lastCheckedBlock + 1, currentBlock);
+    let events = [];
+    for (let from = lastCheckedBlock + 1; from <= currentBlock; from += CHUNK) {
+      const to = Math.min(from + CHUNK - 1, currentBlock);
+      const chunk = await contract.queryFilter(filter, from, to);
+      events.push(...chunk);
+    }
     lastCheckedBlock = currentBlock;
 
     for (const event of events) {

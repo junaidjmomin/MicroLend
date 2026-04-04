@@ -21,7 +21,6 @@ import {
 import { getBorrower, getETHPrice } from '@/lib/api'
 import { formatINR, tierLabel, riskBandColor, MICROLEND_ABI, MICROLEND_ADDRESS } from '@/lib/contracts'
 import { useReadContract, useReadContracts } from 'wagmi'
-import { CreditLadder } from '@/components/CreditLadder'
 import { CreditScoreNFT } from '@/components/CreditScoreNFT'
 
 interface BorrowerProfile {
@@ -562,10 +561,6 @@ export default function BorrowPage() {
               <CreditScoreNFT address={address} />
             )}
 
-            {/* Credit Ladder */}
-            {allStepsComplete && (
-              <CreditLadder streak={streak} />
-            )}
 
             {/* Onboarding Steps */}
             {!allStepsComplete && (

@@ -208,12 +208,12 @@ contract MicroLendSBT is ERC721, Ownable {
     }
 
     function _streakName(uint8 level) internal pure returns (string memory) {
-        if (level == 0) return "TIER 0";
-        if (level == 1) return "TIER 1";
-        if (level == 2) return "TIER 2";
-        if (level == 3) return "TIER 3";
-        if (level == 4) return "TIER 4";
-        return "TIER 0";
+        if (level == 0) return "NO STREAK";
+        if (level == 1) return "CONSISTENT";
+        if (level == 2) return "RELIABLE";
+        if (level == 3) return "DEPENDABLE";
+        if (level == 4) return "EXEMPLARY";
+        return "NO STREAK";
     }
 
     function _truncateAddress(address addr) internal pure returns (string memory) {

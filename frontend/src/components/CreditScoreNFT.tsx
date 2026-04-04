@@ -140,13 +140,13 @@ export function CreditScoreNFT({ address }: { address: string }) {
           </div>
         </div>
         <a
-          href={`https://testnets.opensea.io/assets/sepolia/${SBT_ADDRESS}/${tokenId?.toString()}`}
+          href={`https://sepolia.etherscan.io/token/${SBT_ADDRESS}?a=${tokenId?.toString()}`}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 font-body text-xs hover:underline"
           style={{ color: '#00AECC' }}
         >
-          View on OpenSea <ExternalLink size={10} />
+          View on Etherscan <ExternalLink size={10} />
         </a>
       </div>
 
