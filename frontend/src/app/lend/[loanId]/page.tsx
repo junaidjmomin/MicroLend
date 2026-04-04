@@ -2,7 +2,8 @@
 
 import { use, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useAccount, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
+import { useAccount, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
+import { sepolia } from 'wagmi/chains'
 import { AlertCircle, ArrowLeft, CheckCircle, ExternalLink, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getETHPrice } from '@/lib/api'
@@ -80,7 +81,8 @@ function calcEMISchedule(amountWei: bigint, tenureMonths: number, rateBps: numbe
 export default function FundLoanPage({ params }: { params: Promise<{ loanId: string }> }) {
   const { loanId } = use(params)
   const numericLoanId = Number(loanId)
-  const { isConnected } = useAccount()
+  const { isConnected, chainId } = useAccount()
+  const { switchChain, isPending: isSwitchingChain, error: switchChainError } = useSwitchChain()
 
   const [loan, setLoan] = useState<LoanDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -149,7 +151,13 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
   const handleFund = () => {
     if (!loan) return
 
+    if (chainId !== sepolia.id) {
+      switchChain({ chainId: sepolia.id })
+      return
+    }
+
     writeContract({
+      chainId: sepolia.id,
       address: MICROLEND_ADDRESS,
       abi: MICROLEND_ABI,
       functionName: 'fundLoan',
@@ -404,24 +412,37 @@ export default function FundLoanPage({ params }: { params: Promise<{ loanId: str
                 </div>
               )}
 
-              {writeError && (
+              {isConnected && chainId !== sepolia.id && (
+                <div className="bg-yellow-50 border-2 border-yellow-300 rounded-xl p-3 mb-4 text-sm font-heading text-yellow-800">
+                  Your wallet is on the wrong network. Switch to Sepolia before funding this loan.
+                </div>
+              )}
+
+              {(writeError || switchChainError) && (
                 <div className="flex items-start gap-2 bg-red-50 border-2 border-red-300 rounded-xl p-3 mb-4 text-red-700 font-heading text-xs">
                   <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{writeError.message?.slice(0, 120)}</span>
+                  <span>{(switchChainError?.message ?? writeError?.message ?? '').slice(0, 160)}</span>
                 </div>
               )}
 
               {!isFunded && (
                 <button
                   onClick={handleFund}
-                  disabled={!isConnected || isTxPending || isConfirming || !loan.isActive}
+                  disabled={!isConnected || isTxPending || isConfirming || isSwitchingChain || !loan.isActive}
                   className="btn-retro btn-retro-accent w-full font-heading text-lg py-3 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {isTxPending || isConfirming ? (
+                  {isSwitchingChain ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      Switching to Sepolia...
+                    </>
+                  ) : isTxPending || isConfirming ? (
                     <>
                       <Loader2 className="w-5 h-5 animate-spin" />
                       {isTxPending ? 'Confirm in wallet...' : 'Confirming...'}
                     </>
+                  ) : chainId !== sepolia.id ? (
+                    'Switch to Sepolia'
                   ) : !loan.isActive ? (
                     'Loan No Longer Active'
                   ) : (

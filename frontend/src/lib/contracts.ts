@@ -373,6 +373,54 @@ const publicClient = createPublicClient({
   transport: http(sepolia.rpcUrls.default.http[0]),
 })
 
+const MARKETPLACE_READ_ABI = [
+  {
+    inputs: [],
+    name: 'requestCount',
+    outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
+    name: 'loanRequests',
+    outputs: [
+      { internalType: 'address', name: 'borrower', type: 'address' },
+      { internalType: 'uint256', name: 'amount', type: 'uint256' },
+      { internalType: 'uint256', name: 'tenureMonths', type: 'uint256' },
+      { internalType: 'uint256', name: 'interestRateBps', type: 'uint256' },
+      { internalType: 'string', name: 'purpose', type: 'string' },
+      { internalType: 'uint256', name: 'stakeAmount', type: 'uint256' },
+      { internalType: 'bool', name: 'isActive', type: 'bool' },
+      { internalType: 'uint256', name: 'createdAt', type: 'uint256' },
+    ],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [{ internalType: 'address', name: 'borrower', type: 'address' }],
+    name: 'getBorrowerProfile',
+    outputs: [
+      {
+        components: [
+          { internalType: 'bool', name: 'isVerified', type: 'bool' },
+          { internalType: 'uint8', name: 'creditTier', type: 'uint8' },
+          { internalType: 'uint256', name: 'completedLoans', type: 'uint256' },
+          { internalType: 'uint256', name: 'defaults', type: 'uint256' },
+          { internalType: 'uint256', name: 'maxLoanCap', type: 'uint256' },
+          { internalType: 'uint256', name: 'stakePercent', type: 'uint256' },
+          { internalType: 'uint256', name: 'registeredAt', type: 'uint256' },
+        ],
+        internalType: 'struct MicroLendCore.BorrowerProfile',
+        name: '',
+        type: 'tuple',
+      },
+    ],
+    stateMutability: 'view',
+    type: 'function',
+  },
+] as const
+
 type LoanRequestResult = readonly [
   Address,
   bigint,
@@ -384,15 +432,17 @@ type LoanRequestResult = readonly [
   bigint,
 ]
 
-type BorrowerProfileResult = readonly [
-  boolean,
-  bigint,
-  bigint,
-  bigint,
-  bigint,
-  bigint,
-  bigint,
-]
+type BorrowerProfileResult =
+  | readonly [boolean, bigint, bigint, bigint, bigint, bigint, bigint]
+  | {
+      isVerified: boolean
+      creditTier: number | bigint
+      completedLoans: bigint
+      defaults: bigint
+      maxLoanCap: bigint
+      stakePercent: number | bigint
+      registeredAt: bigint
+    }
 
 export interface OnchainBorrowerProfile {
   isVerified: boolean
@@ -441,25 +491,35 @@ export function suggestedInterestRange(band: string): { min: number; max: number
 }
 
 function mapBorrowerProfile(result: BorrowerProfileResult): OnchainBorrowerProfile {
-  const [
-    isVerified,
-    creditTier,
-    completedLoans,
-    defaults,
-    maxLoanCapWei,
-    stakePercent,
-    registeredAt,
-  ] = result
+  const normalized = Array.isArray(result)
+    ? {
+        isVerified: result[0],
+        creditTier: result[1],
+        completedLoans: result[2],
+        defaults: result[3],
+        maxLoanCapWei: result[4],
+        stakePercent: result[5],
+        registeredAt: result[6],
+      }
+    : {
+        isVerified: result.isVerified,
+        creditTier: result.creditTier,
+        completedLoans: result.completedLoans,
+        defaults: result.defaults,
+        maxLoanCapWei: result.maxLoanCap,
+        stakePercent: result.stakePercent,
+        registeredAt: result.registeredAt,
+      }
 
   return {
-    isVerified,
-    creditTier: Number(creditTier),
-    completedLoans: Number(completedLoans),
-    defaults: Number(defaults),
-    maxLoanCapWei,
-    stakePercent: Number(stakePercent),
-    registeredAt: Number(registeredAt),
-    riskBand: deriveRiskBand(Number(stakePercent)),
+    isVerified: normalized.isVerified,
+    creditTier: Number(normalized.creditTier),
+    completedLoans: Number(normalized.completedLoans),
+    defaults: Number(normalized.defaults),
+    maxLoanCapWei: normalized.maxLoanCapWei,
+    stakePercent: Number(normalized.stakePercent),
+    registeredAt: Number(normalized.registeredAt),
+    riskBand: deriveRiskBand(Number(normalized.stakePercent)),
   }
 }
 
@@ -506,7 +566,7 @@ export async function getOnchainBorrowerProfile(
 ): Promise<OnchainBorrowerProfile> {
   const result = await publicClient.readContract({
     address: MICROLEND_ADDRESS,
-    abi: MICROLEND_ABI,
+    abi: MARKETPLACE_READ_ABI,
     functionName: 'getBorrowerProfile',
     args: [borrowerAddress],
   })
@@ -519,7 +579,7 @@ export async function getOnchainLoanRequest(
 ): Promise<OnchainLoanRequest | null> {
   const result = await publicClient.readContract({
     address: MICROLEND_ADDRESS,
-    abi: MICROLEND_ABI,
+    abi: MARKETPLACE_READ_ABI,
     functionName: 'loanRequests',
     args: [BigInt(requestId)],
   })
@@ -537,7 +597,7 @@ export async function getOnchainMarketplace(): Promise<OnchainMarketplaceLoan[]>
   const requestCount = Number(
     await publicClient.readContract({
       address: MICROLEND_ADDRESS,
-      abi: MICROLEND_ABI,
+      abi: MARKETPLACE_READ_ABI,
       functionName: 'requestCount',
     })
   )
@@ -550,7 +610,7 @@ export async function getOnchainMarketplace(): Promise<OnchainMarketplaceLoan[]>
     allowFailure: true,
     contracts: requestIds.map((requestId) => ({
       address: MICROLEND_ADDRESS,
-      abi: MICROLEND_ABI,
+      abi: MARKETPLACE_READ_ABI,
       functionName: 'loanRequests',
       args: [BigInt(requestId)],
     })),
@@ -573,7 +633,7 @@ export async function getOnchainMarketplace(): Promise<OnchainMarketplaceLoan[]>
     allowFailure: true,
     contracts: activeRequests.map((request) => ({
       address: MICROLEND_ADDRESS,
-      abi: MICROLEND_ABI,
+      abi: MARKETPLACE_READ_ABI,
       functionName: 'getBorrowerProfile',
       args: [request.borrowerAddress],
     })),

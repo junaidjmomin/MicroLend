@@ -77,18 +77,39 @@ export default function LendMarketplacePage() {
       setBalanceLoading(Boolean(address))
 
       try {
-        const [marketplaceLoans, priceRes, balanceWei] = await Promise.all([
+        const [marketplaceResult, priceResult, balanceResult] = await Promise.allSettled([
           getOnchainMarketplace(),
           getETHPrice(),
           address ? getSepoliaEthBalance(address) : Promise.resolve(null),
         ])
 
-        setLoans(marketplaceLoans)
-        setEthPriceINR(priceRes.data?.ethPriceINR ?? 0)
-        setWalletBalanceWei(balanceWei)
-      } catch {
-        setError('Failed to load marketplace. Please try again.')
+        if (marketplaceResult.status === 'fulfilled') {
+          setLoans(marketplaceResult.value)
+        } else {
+          console.error('Marketplace fetch failed:', marketplaceResult.reason)
+          setLoans([])
+          setError('Failed to load marketplace. Please try again.')
+        }
+
+        if (priceResult.status === 'fulfilled') {
+          setEthPriceINR(priceResult.value.data?.ethPriceINR ?? 0)
+        } else {
+          console.error('ETH price fetch failed:', priceResult.reason)
+          setEthPriceINR(0)
+        }
+
+        if (balanceResult.status === 'fulfilled') {
+          setWalletBalanceWei(balanceResult.value)
+        } else {
+          console.error('Sepolia balance fetch failed:', balanceResult.reason)
+          setWalletBalanceWei(null)
+        }
+      } catch (err) {
+        console.error('Unexpected lend marketplace error:', err)
+        setLoans([])
         setWalletBalanceWei(null)
+        setEthPriceINR(0)
+        setError('Failed to load marketplace. Please try again.')
       } finally {
         setLoading(false)
         setBalanceLoading(false)
