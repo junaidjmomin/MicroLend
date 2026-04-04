@@ -1,13 +1,18 @@
 import Link from 'next/link'
 import {
-  Upload,
-  HandCoins,
-  TrendingUp,
-  ShieldCheck,
-  FileText,
-  Coins,
-  Award,
   ArrowRight,
+  Award,
+  BadgeIndianRupee,
+  Coins,
+  FileText,
+  Fingerprint,
+  HandCoins,
+  Landmark,
+  ScanFace,
+  ShieldCheck,
+  TrendingUp,
+  Users,
+  Wallet,
   Zap,
 } from 'lucide-react'
 
@@ -34,21 +39,145 @@ function Star({
   )
 }
 
+const signalCards = [
+  {
+    label: 'FIRST-LOAN CAP',
+    value: 'Up to Rs50,000',
+    copy: 'Smaller first tickets keep risk grounded while borrowers build a public record.',
+    bg: '#00AECC',
+    text: 'white',
+    icon: <BadgeIndianRupee size={24} />,
+  },
+  {
+    label: 'IDENTITY LAYER',
+    value: 'Anon Aadhaar',
+    copy: 'Borrowers prove they are real people without publishing raw Aadhaar data.',
+    bg: '#F5C518',
+    text: '#1A2340',
+    icon: <ScanFace size={24} />,
+  },
+  {
+    label: 'REPAYMENT STORY',
+    value: 'On-chain tiers',
+    copy: 'Every completed loan lifts a visible credit tier that can travel with the wallet.',
+    bg: '#1A2340',
+    text: 'white',
+    icon: <Award size={24} />,
+  },
+  {
+    label: 'RISK ENGINE',
+    value: 'AI + stake',
+    copy: 'Statement analysis and borrower stake work together so lenders are not guessing.',
+    bg: '#F0714A',
+    text: 'white',
+    icon: <Zap size={24} />,
+  },
+]
+
+const flowSteps = [
+  {
+    step: '01',
+    title: 'Verify without oversharing',
+    copy:
+      'Anon Aadhaar proves the borrower is unique and real, while the app keeps sensitive identity data out of the lender flow.',
+    icon: <Fingerprint size={28} color="white" />,
+    bg: '#F0714A',
+  },
+  {
+    step: '02',
+    title: 'Turn cashflow into a lending signal',
+    copy:
+      'A statement upload is converted into income, volatility, and repayment capacity signals that shape the first cap and risk band.',
+    icon: <FileText size={28} color="#1A2340" />,
+    bg: '#F5C518',
+  },
+  {
+    step: '03',
+    title: 'Publish a request lenders can price',
+    copy:
+      'Borrowers lock stake, choose a purpose, and push a request on-chain so the marketplace has real numbers instead of vague claims.',
+    icon: <HandCoins size={28} color="white" />,
+    bg: '#00AECC',
+  },
+  {
+    step: '04',
+    title: 'Repay and unlock the next level',
+    copy:
+      'The repayment history becomes the product. Successful closes move the borrower up the ladder and improve future terms.',
+    icon: <TrendingUp size={28} color="white" />,
+    bg: '#7AC943',
+  },
+]
+
+const ladder = [
+  {
+    tier: 'TIER 0',
+    name: 'New Borrower',
+    cap: 'First capped loan',
+    detail: 'Entry point for a fresh wallet with verified identity and first underwriting pass.',
+    color: '#E5E7EB',
+    text: '#374151',
+  },
+  {
+    tier: 'TIER 1',
+    name: 'Verified',
+    cap: '1 completed loan',
+    detail: 'A borrower has already closed one loan, so the next ask carries stronger evidence.',
+    color: '#DBEAFE',
+    text: '#1D4ED8',
+  },
+  {
+    tier: 'TIER 2',
+    name: 'Trusted',
+    cap: '3 completed loans',
+    detail: 'Multiple successful closes make pricing and sizing less speculative for lenders.',
+    color: '#FEF3C7',
+    text: '#92400E',
+  },
+  {
+    tier: 'TIER 3',
+    name: 'Established',
+    cap: '5 completed loans',
+    detail: 'The wallet now carries a meaningful repayment record that can support bigger confidence.',
+    color: '#DCFCE7',
+    text: '#15803D',
+  },
+]
+
+const trustPillars = [
+  {
+    title: 'Privacy-first identity',
+    body: 'Zero-knowledge personhood check before money moves.',
+    icon: <ShieldCheck size={22} />,
+  },
+  {
+    title: 'Cashflow-aware sizing',
+    body: 'Borrowing power starts from observed repayment capacity, not wishful thinking.',
+    icon: <Wallet size={22} />,
+  },
+  {
+    title: 'Skin in the game',
+    body: 'Stake locks commitment on-chain before lenders send principal.',
+    icon: <Coins size={22} />,
+  },
+  {
+    title: 'Portable reputation',
+    body: 'Repayment outcomes change the borrower tier in a way lenders can actually use.',
+    icon: <Landmark size={22} />,
+  },
+]
+
 export default function HomePage() {
   return (
     <div className="pt-16 overflow-x-hidden">
-      {/* ── Hero ── */}
       <section className="relative min-h-[90vh] flex items-center justify-center">
-        {/* Split background */}
         <div
           className="absolute inset-0 z-0"
           style={{
-            background:
-              'linear-gradient(to bottom, #FAFAF5 55%, #F5C518 55%)',
+            background: 'linear-gradient(to bottom, #FAFAF5 55%, #F5C518 55%)',
           }}
         />
 
-        {/* Halftone overlay */}
         <div
           className="absolute inset-0 z-0 opacity-[0.04]"
           style={{
@@ -58,7 +187,6 @@ export default function HomePage() {
           }}
         />
 
-        {/* Decorative stars */}
         <Star size={56} color="#F0714A" className="absolute top-20 left-[8%] rotate-12 z-10" />
         <Star size={36} color="#00AECC" className="absolute top-36 left-[18%] -rotate-6 z-10" />
         <Star size={72} color="#F5C518" className="absolute top-16 right-[12%] -rotate-12 z-10" />
@@ -66,16 +194,13 @@ export default function HomePage() {
         <Star size={32} color="#F0714A" className="absolute bottom-32 left-[10%] rotate-3 z-10" />
         <Star size={52} color="#00AECC" className="absolute bottom-24 right-[22%] -rotate-8 z-10" />
 
-        {/* Hero content */}
         <div className="relative z-10 text-center px-6 max-w-4xl mx-auto">
-          {/* Sticker label */}
           <div className="flex justify-center mb-6">
             <span className="sticker" style={{ backgroundColor: '#F0714A', color: 'white' }}>
               Now Live on Sepolia
             </span>
           </div>
 
-          {/* Main headline */}
           <h1
             className="font-display leading-none mb-4 select-none"
             style={{
@@ -88,7 +213,6 @@ export default function HomePage() {
             MICROLEND
           </h1>
 
-          {/* Subtitle */}
           <h2
             className="font-heading tracking-widest text-3xl md:text-5xl mb-6"
             style={{ color: '#1A2340' }}
@@ -96,16 +220,15 @@ export default function HomePage() {
             BUILD YOUR CREDIT. ON-CHAIN.
           </h2>
 
-          {/* Body copy */}
           <p
             className="font-body text-lg md:text-xl max-w-2xl mx-auto mb-10 leading-relaxed"
             style={{ color: '#1A2340' }}
           >
-            The first micro-lending platform that turns repayment into portable
-            on-chain creditworthiness. Built for the underbanked.
+            A micro-lending marketplace that turns repayment into visible,
+            portable creditworthiness for people who are usually invisible to
+            formal credit systems.
           </p>
 
-          {/* CTA buttons */}
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
             <Link href="/borrow" className="btn-retro btn-retro-primary text-xl px-10 py-4">
               I&apos;m a Borrower
@@ -119,83 +242,60 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── Stats Row ── */}
-      <section
-        className="py-8 border-y-4"
-        style={{ borderColor: '#1A2340', backgroundColor: '#1A2340' }}
-      >
-        <div className="max-w-5xl mx-auto px-6 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
-          {[
-            { label: '₹50,000 First Loan Cap', icon: <Coins size={28} /> },
-            { label: 'On-Chain Reputation', icon: <Award size={28} /> },
-            { label: 'Groq AI Analysis', icon: <Zap size={28} /> },
-          ].map(({ label, icon }) => (
-            <div
-              key={label}
-              className="flex items-center justify-center gap-3 font-heading text-2xl tracking-wide"
-              style={{ color: '#F5C518' }}
-            >
-              <span style={{ color: '#00AECC' }}>{icon}</span>
-              {label}
-            </div>
-          ))}
-        </div>
-      </section>
+      <section className="relative py-20 px-6" style={{ backgroundColor: '#F5C518' }}>
+        <div
+          className="absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage:
+              'linear-gradient(0deg, #1A2340 1px, transparent 1px), linear-gradient(90deg, #1A2340 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
+          }}
+        />
 
-      {/* ── How it Works ── */}
-      <section className="py-20 px-6 relative">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-14">
-            <span className="sticker mb-4 inline-block" style={{ backgroundColor: '#F5C518', color: '#1A2340' }}>
-              Simple &amp; Fast
-            </span>
-            <h2 className="font-heading text-5xl md:text-6xl mt-4" style={{ color: '#1A2340' }}>
-              HOW IT WORKS
-            </h2>
+        <div className="max-w-6xl mx-auto relative z-10">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-10">
+            <div>
+              <span className="sticker inline-block mb-4" style={{ backgroundColor: '#1A2340', color: 'white' }}>
+                Core Model
+              </span>
+              <h2 className="font-heading text-5xl md:text-6xl" style={{ color: '#1A2340' }}>
+                WHY THIS FEELS DIFFERENT
+              </h2>
+            </div>
+            <p className="font-body text-base md:text-lg max-w-xl" style={{ color: '#1A2340' }}>
+              MicroLend combines privacy-preserving identity, cash-flow based
+              underwriting, borrower stake, and on-chain repayment history into
+              a more disciplined lending model.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {[
-              {
-                icon: <Upload size={28} color="white" />,
-                bg: '#00AECC',
-                stickerBg: '#F0714A',
-                step: '01',
-                title: 'Upload Statement',
-                desc: 'Connect your wallet, verify identity via Anon Aadhaar, and upload your bank statement. Our Groq AI assesses your creditworthiness in seconds.',
-              },
-              {
-                icon: <HandCoins size={28} color="#1A2340" />,
-                bg: '#F5C518',
-                stickerBg: '#00AECC',
-                step: '02',
-                title: 'Request a Loan',
-                desc: 'Request a loan up to your approved cap. Lenders browse the marketplace and fund your request. Funds arrive in your wallet instantly.',
-              },
-              {
-                icon: <TrendingUp size={28} color="white" />,
-                bg: '#7AC943',
-                stickerBg: '#7AC943',
-                step: '03',
-                title: 'Repay & Level Up',
-                desc: 'Pay monthly EMIs on-chain. Every repayment builds your Credit Tier — unlocking higher loan caps and better rates for the future.',
-              },
-            ].map(({ icon, bg, stickerBg, step, title, desc }) => (
-              <div key={step} className="card-retro p-8 text-center halftone">
-                <div
-                  className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-5"
-                  style={{ backgroundColor: bg, border: '3px solid #1A2340', boxShadow: '4px 4px 0 #1A2340' }}
-                >
-                  {icon}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+            {signalCards.map((card) => (
+              <div
+                key={card.label}
+                className="card-retro p-6 h-full"
+                style={{ backgroundColor: card.bg, color: card.text }}
+              >
+                <div className="flex items-center justify-between mb-8">
+                  <span className="font-sticker text-xs opacity-80">{card.label}</span>
+                  <div
+                    className="w-12 h-12 rounded-full flex items-center justify-center"
+                    style={{
+                      border: '2px solid #1A2340',
+                      boxShadow: '3px 3px 0 #1A2340',
+                      backgroundColor:
+                        card.bg === '#1A2340' ? '#F5C518' : '#FAFAF5',
+                      color: '#1A2340',
+                    }}
+                  >
+                    {card.icon}
+                  </div>
                 </div>
-                <div className="sticker mb-3 inline-block" style={{ backgroundColor: stickerBg, color: 'white' }}>
-                  Step {step}
-                </div>
-                <h3 className="font-heading text-2xl mb-3 mt-2" style={{ color: '#1A2340' }}>
-                  {title}
+                <h3 className="font-display text-4xl leading-none mb-4">
+                  {card.value}
                 </h3>
-                <p className="font-body text-base leading-relaxed" style={{ color: '#5a6178' }}>
-                  {desc}
+                <p className="font-body text-sm leading-relaxed opacity-90">
+                  {card.copy}
                 </p>
               </div>
             ))}
@@ -203,96 +303,235 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── Trust Flow ── */}
-      <section className="py-20 px-6 relative overflow-hidden" style={{ backgroundColor: '#FAFAF5' }}>
-        <Star size={200} color="#F5C518" className="absolute -right-16 top-10 opacity-20 pointer-events-none" />
-        <Star size={140} color="#00AECC" className="absolute -left-12 bottom-10 opacity-20 pointer-events-none" />
+      <section className="py-24 px-6 relative overflow-hidden" style={{ backgroundColor: '#FAFAF5' }}>
+        <Star size={180} color="#00AECC" className="absolute -left-10 top-16 opacity-15 pointer-events-none" />
+        <Star size={130} color="#F0714A" className="absolute right-0 bottom-10 opacity-15 pointer-events-none" />
 
-        <div className="max-w-5xl mx-auto relative z-10">
+        <div className="max-w-6xl mx-auto relative z-10">
           <div className="text-center mb-14">
             <span className="sticker mb-4 inline-block" style={{ backgroundColor: '#00AECC', color: 'white' }}>
-              Your Journey
+              The Loop
             </span>
             <h2 className="font-heading text-5xl md:text-6xl mt-4" style={{ color: '#1A2340' }}>
-              THE TRUST FLOW
+              TRUST, FUNDING, REPAYMENT
             </h2>
+            <p className="font-body text-base md:text-lg max-w-3xl mx-auto mt-4" style={{ color: '#5a6178' }}>
+              The journey is now easier to scan. Each step answers a lender
+              question and a borrower question at the same time.
+            </p>
           </div>
 
-          <div className="flex flex-col md:flex-row items-center justify-center gap-2">
-            {[
-              {
-                step: '01',
-                icon: <ShieldCheck size={32} />,
-                title: 'Identity',
-                desc: 'Anon Aadhaar ZK proof — verify once, stay private',
-                color: '#F0714A',
-                textColor: 'white',
-              },
-              {
-                step: '02',
-                icon: <FileText size={32} />,
-                title: 'Statement',
-                desc: 'AI-analyzed bank statement for risk assessment',
-                color: '#00AECC',
-                textColor: 'white',
-              },
-              {
-                step: '03',
-                icon: <HandCoins size={32} />,
-                title: 'Loan',
-                desc: 'On-chain loan funded by real lenders in the marketplace',
-                color: '#F5C518',
-                textColor: '#1A2340',
-              },
-              {
-                step: '04',
-                icon: <Award size={32} />,
-                title: 'Credit Tier',
-                desc: 'Portable on-chain reputation — yours forever',
-                color: '#7AC943',
-                textColor: 'white',
-              },
-            ].map(({ step, icon, title, desc, color, textColor }, i) => (
-              <div key={step} className="flex items-center gap-2">
-                <div className="card-retro p-6 text-center w-44 flex-shrink-0">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            {flowSteps.map((step, index) => (
+              <div key={step.step} className="card-retro p-8 relative overflow-hidden">
+                <div
+                  className="absolute top-0 right-0 w-28 h-28 opacity-10"
+                  style={{
+                    backgroundColor: step.bg,
+                    clipPath: 'polygon(100% 0, 0 0, 100% 100%)',
+                  }}
+                />
+                <div className="flex items-start gap-4 mb-5">
                   <div
-                    className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-3"
+                    className="w-16 h-16 rounded-[18px] flex items-center justify-center flex-shrink-0"
                     style={{
-                      backgroundColor: color,
+                      backgroundColor: step.bg,
                       border: '3px solid #1A2340',
-                      boxShadow: '3px 3px 0 #1A2340',
-                      color: textColor,
+                      boxShadow: '4px 4px 0 #1A2340',
                     }}
                   >
-                    {icon}
+                    {step.icon}
                   </div>
-                  <div className="font-sticker text-xs mb-1" style={{ color: '#5a6178' }}>
-                    STEP {step}
+                  <div className="min-w-0">
+                    <div className="font-sticker text-sm mb-1" style={{ color: '#5a6178' }}>
+                      STEP {step.step}
+                    </div>
+                    <h3 className="font-heading text-3xl leading-tight" style={{ color: '#1A2340' }}>
+                      {step.title}
+                    </h3>
                   </div>
-                  <h4 className="font-heading text-xl mb-2" style={{ color: '#1A2340' }}>
-                    {title}
-                  </h4>
-                  <p className="font-body text-xs leading-relaxed" style={{ color: '#5a6178' }}>
-                    {desc}
-                  </p>
                 </div>
-
-                {i < 3 && (
-                  <ArrowRight
-                    size={24}
-                    color="#1A2340"
-                    className="hidden md:block flex-shrink-0"
-                  />
-                )}
+                <p className="font-body text-base leading-relaxed mb-6" style={{ color: '#5a6178' }}>
+                  {step.copy}
+                </p>
+                <div className="flex items-center justify-between">
+                  <div
+                    className="sticker"
+                    style={{
+                      backgroundColor: index % 2 === 0 ? '#F5C518' : '#7AC943',
+                      color: '#1A2340',
+                    }}
+                  >
+                    Product Signal
+                  </div>
+                  <ArrowRight size={18} color="#1A2340" />
+                </div>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── Final CTA ── */}
+      <section className="py-24 px-6 relative" style={{ backgroundColor: '#1A2340' }}>
+        <div
+          className="absolute inset-0 opacity-[0.08]"
+          style={{
+            backgroundImage: 'radial-gradient(circle, #FAFAF5 1px, transparent 1px)',
+            backgroundSize: '12px 12px',
+          }}
+        />
+
+        <div className="max-w-6xl mx-auto relative z-10 grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-10 items-start">
+          <div>
+            <span className="sticker inline-block mb-4" style={{ backgroundColor: '#F5C518', color: '#1A2340' }}>
+              Safety Stack
+            </span>
+            <h2 className="font-heading text-5xl md:text-6xl mb-5" style={{ color: '#FAFAF5' }}>
+              FOUR PILLARS OF TRUST
+            </h2>
+            <p className="font-body text-lg max-w-2xl mb-8" style={{ color: 'rgba(250,250,245,0.78)' }}>
+              This section now behaves like a real trust architecture instead of
+              a decorative diagram. It shows how privacy, underwriting, stake,
+              and repayment all reinforce each other.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              {trustPillars.map((pillar) => (
+                <div key={pillar.title} className="card-retro p-5" style={{ backgroundColor: '#FAFAF5' }}>
+                  <div
+                    className="w-12 h-12 rounded-full flex items-center justify-center mb-4"
+                    style={{
+                      backgroundColor: '#00AECC',
+                      border: '2px solid #1A2340',
+                      boxShadow: '3px 3px 0 #1A2340',
+                      color: 'white',
+                    }}
+                  >
+                    {pillar.icon}
+                  </div>
+                  <h3 className="font-heading text-2xl mb-2" style={{ color: '#1A2340' }}>
+                    {pillar.title}
+                  </h3>
+                  <p className="font-body text-sm leading-relaxed" style={{ color: '#5a6178' }}>
+                    {pillar.body}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card-retro p-7" style={{ backgroundColor: '#F5C518' }}>
+            <div className="flex items-center gap-3 mb-6">
+              <div
+                className="w-14 h-14 rounded-full flex items-center justify-center"
+                style={{
+                  backgroundColor: '#1A2340',
+                  border: '3px solid #1A2340',
+                  boxShadow: '4px 4px 0 #00AECC',
+                  color: '#F5C518',
+                }}
+              >
+                <Users size={28} />
+              </div>
+              <div>
+                <div className="font-sticker text-xs" style={{ color: '#5a6178' }}>
+                  For the Marketplace
+                </div>
+                <h3 className="font-heading text-3xl" style={{ color: '#1A2340' }}>
+                  WHAT LENDERS GET TO SEE
+                </h3>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {[
+                'A live request amount, purpose, stake, and term.',
+                'A borrower tier that reflects completed repayment history.',
+                'A risk signal grounded in statement analysis and required stake.',
+                'A repayment path that compounds trust instead of resetting it each cycle.',
+              ].map((item) => (
+                <div key={item} className="flex items-start gap-3">
+                  <div
+                    className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5"
+                    style={{
+                      backgroundColor: '#FAFAF5',
+                      border: '2px solid #1A2340',
+                      color: '#1A2340',
+                    }}
+                  >
+                    <ArrowRight size={16} />
+                  </div>
+                  <p className="font-body text-sm leading-relaxed" style={{ color: '#1A2340' }}>
+                    {item}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div
+              className="mt-7 rounded-[18px] p-5"
+              style={{
+                backgroundColor: '#FAFAF5',
+                border: '3px solid #1A2340',
+              }}
+            >
+              <div className="font-sticker text-xs mb-2" style={{ color: '#5a6178' }}>
+                Why it matters
+              </div>
+              <p className="font-heading text-xl leading-tight" style={{ color: '#1A2340' }}>
+                The product is not just a loan marketplace. It is a system for
+                converting repayment behavior into reusable public trust.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="py-24 px-6" style={{ backgroundColor: '#FAFAF5' }}>
+        <div className="max-w-6xl mx-auto">
+          <div className="text-center mb-14">
+            <span className="sticker mb-4 inline-block" style={{ backgroundColor: '#7AC943', color: 'white' }}>
+              Growth Path
+            </span>
+            <h2 className="font-heading text-5xl md:text-6xl mt-4" style={{ color: '#1A2340' }}>
+              CREDIT LADDER, NOT ONE-OFF LOANS
+            </h2>
+            <p className="font-body text-base md:text-lg max-w-3xl mx-auto mt-4" style={{ color: '#5a6178' }}>
+              The scrolled experience now ends on progression. Borrowers should
+              feel upward motion, and lenders should understand exactly why a
+              repeat borrower is worth more trust than a first-time one.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+            {ladder.map((item) => (
+              <div key={item.tier} className="card-retro p-6 h-full">
+                <div className="flex items-center justify-between mb-5">
+                  <span
+                    className="sticker text-xs"
+                    style={{ backgroundColor: item.color, color: item.text }}
+                  >
+                    {item.tier}
+                  </span>
+                  <TrendingUp size={18} color="#1A2340" />
+                </div>
+                <h3 className="font-heading text-3xl mb-2" style={{ color: '#1A2340' }}>
+                  {item.name}
+                </h3>
+                <div className="font-sticker text-xs mb-4" style={{ color: '#5a6178' }}>
+                  {item.cap}
+                </div>
+                <p className="font-body text-sm leading-relaxed" style={{ color: '#5a6178' }}>
+                  {item.detail}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section
-        className="py-20 px-6 text-center relative overflow-hidden"
+        className="py-24 px-6 text-center relative overflow-hidden"
         style={{ backgroundColor: '#00AECC' }}
       >
         <div
@@ -305,7 +544,7 @@ export default function HomePage() {
         <Star size={80} color="#F5C518" className="absolute left-10 top-6 opacity-40 pointer-events-none" />
         <Star size={60} color="#F0714A" className="absolute right-10 bottom-6 opacity-40 pointer-events-none" />
 
-        <div className="relative z-10 max-w-2xl mx-auto">
+        <div className="relative z-10 max-w-3xl mx-auto">
           <h2
             className="font-display text-5xl md:text-7xl mb-4"
             style={{
@@ -317,16 +556,26 @@ export default function HomePage() {
             READY TO START?
           </h2>
           <p className="font-body text-lg text-white mb-8 opacity-90">
-            Join thousands of users building real credit history on-chain.
+            Borrowers can build a visible repayment story. Lenders can back
+            real people with better context than a blank wallet.
           </p>
-          <Link href="/borrow" className="btn-retro btn-retro-secondary text-xl px-12 py-4">
-            Get Started Now
-            <ArrowRight size={20} />
-          </Link>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <Link href="/borrow" className="btn-retro btn-retro-secondary text-xl px-10 py-4">
+              Start Borrowing
+              <ArrowRight size={20} />
+            </Link>
+            <Link
+              href="/lend"
+              className="btn-retro text-xl px-10 py-4"
+              style={{ backgroundColor: '#1A2340', color: 'white' }}
+            >
+              Explore Loans
+              <ArrowRight size={20} />
+            </Link>
+          </div>
         </div>
       </section>
 
-      {/* ── Footer ── */}
       <footer className="py-12 px-6" style={{ backgroundColor: '#1A2340' }}>
         <div className="max-w-5xl mx-auto">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
@@ -359,7 +608,8 @@ export default function HomePage() {
             className="mt-8 pt-8 border-t text-center font-body text-sm"
             style={{ borderColor: 'rgba(250,250,245,0.1)', color: '#5a6178' }}
           >
-            &copy; {new Date().getFullYear()} MicroLend. Built on Ethereum Sepolia. Not financial advice.
+            &copy; {new Date().getFullYear()} MicroLend. Built on Ethereum
+            Sepolia. Not financial advice.
           </div>
         </div>
       </footer>
