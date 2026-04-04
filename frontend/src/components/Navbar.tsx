@@ -19,8 +19,11 @@ export function Navbar() {
   const { disconnect } = useDisconnect()
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  // Prevent SSR/client hydration mismatch — wallet state is only known on client
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
+    setMounted(true)
     const handleScroll = () => setScrolled(window.scrollY > 20)
     window.addEventListener('scroll', handleScroll)
     return () => window.removeEventListener('scroll', handleScroll)
@@ -84,7 +87,8 @@ export function Navbar() {
 
           {/* Wallet + Mobile menu */}
           <div className="flex items-center gap-3">
-            {isConnected && address ? (
+            {/* Always render "Connect Wallet" until client has mounted — avoids hydration mismatch */}
+            {mounted && isConnected && address ? (
               <button
                 onClick={() => disconnect()}
                 className="btn-retro btn-retro-primary !py-2 !px-4 !text-sm"
@@ -94,7 +98,7 @@ export function Navbar() {
               </button>
             ) : (
               <button
-                onClick={handleConnect}
+                onClick={mounted ? handleConnect : undefined}
                 className="btn-retro btn-retro-primary !py-2 !px-4 !text-sm"
               >
                 <Wallet className="w-4 h-4" />
