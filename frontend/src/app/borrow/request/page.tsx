@@ -72,6 +72,8 @@ function ConnectPrompt() {
 
 export default function RequestLoanPage() {
   const { address, isConnected } = useAccount()
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
 
   const [profile, setProfile] = useState<BorrowerProfile | null>(null)
   const [ethPrice, setEthPrice] = useState<number>(0)
@@ -107,6 +109,12 @@ export default function RequestLoanPage() {
   useEffect(() => {
     if (isConnected && address) fetchData()
   }, [isConnected, address, fetchData])
+
+  if (!mounted) return (
+    <div className="pt-16 min-h-screen flex items-center justify-center" style={{ backgroundColor: '#FAFAF5' }}>
+      <Loader2 size={40} className="animate-spin" style={{ color: '#00AECC' }} />
+    </div>
+  )
 
   if (!isConnected) return <ConnectPrompt />
 
