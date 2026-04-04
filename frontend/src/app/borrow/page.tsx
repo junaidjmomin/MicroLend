@@ -272,32 +272,44 @@ export default function BorrowPage() {
 
   useEffect(() => { setMounted(true) }, [])
 
+  // Read live on-chain stats (creditTier, completedLoans, defaults) directly from contract
+  const { data: onchainProfile, refetch: refetchOnchain } = useReadContract({
+    address: MICROLEND_ADDRESS,
+    abi: MICROLEND_ABI,
+    functionName: 'getBorrowerProfile',
+    args: address ? [address as `0x${string}`] : undefined,
+    query: {
+      enabled: !!address && mounted,
+      refetchOnMount: 'always',
+    },
+  })
+
+  const fetchData = async () => {
+    if (!address) return
+    setLoading(true)
+    setError(null)
+    try {
+      const [borrowerRes, priceRes] = await Promise.all([
+        getBorrower(address).catch((err: { response?: { status?: number } }) => {
+          if (err?.response?.status === 404) return { data: null }
+          throw err
+        }),
+        getETHPrice(),
+      ])
+      setProfile(borrowerRes.data)
+      setEthPrice(priceRes.data?.ethPriceINR ?? 0)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to load profile'
+      setError(msg)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   useEffect(() => {
     if (!mounted || !isConnected || !address) return
-
-    const fetchData = async () => {
-      setLoading(true)
-      setError(null)
-      try {
-        const [borrowerRes, priceRes] = await Promise.all([
-          // 404 = new user who hasn't registered yet — treat as null profile, not an error
-          getBorrower(address).catch((err: { response?: { status?: number } }) => {
-            if (err?.response?.status === 404) return { data: null }
-            throw err
-          }),
-          getETHPrice(),
-        ])
-        setProfile(borrowerRes.data)
-        setEthPrice(priceRes.data?.ethPriceINR ?? 0)
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Failed to load profile'
-        setError(msg)
-      } finally {
-        setLoading(false)
-      }
-    }
-
     fetchData()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [address, isConnected, mounted])
 
   // Pre-hydration: render a neutral spinner — identical on server and client
@@ -319,7 +331,12 @@ export default function BorrowPage() {
   const hasStatement = profile?.hasStatement ?? false
   const allStepsComplete = isIdentityVerified && hasStatement
 
-  const tierNum = profile?.creditTier ?? 0
+  // Prefer live on-chain values for tier/completed/defaults; fall back to DB
+  // onchainProfile is a tuple: [isVerified, creditTier, completedLoans, defaults, maxLoanCap, stakePercent, registeredAt]
+  const onchain = onchainProfile as readonly [boolean, bigint, bigint, bigint, bigint, bigint, bigint] | undefined
+  const tierNum = onchain ? Number(onchain[1]) : (profile?.creditTier ?? 0)
+  const completedLoans = onchain ? Number(onchain[2]) : (profile?.completedLoans ?? 0)
+  const defaults = onchain ? Number(onchain[3]) : (profile?.defaults ?? 0)
   const tierBadgeColors: Record<number, { bg: string; text: string }> = {
     0: { bg: '#e5e7eb', text: '#374151' },
     1: { bg: '#DBEAFE', text: '#1D4ED8' },
@@ -351,21 +368,8 @@ export default function BorrowPage() {
           </div>
           <button
             onClick={() => {
-              if (!address) return
-              setLoading(true)
-              Promise.all([
-                getBorrower(address).catch((err: { response?: { status?: number } }) => {
-                  if (err?.response?.status === 404) return { data: null }
-                  throw err
-                }),
-                getETHPrice(),
-              ])
-                .then(([b, p]) => {
-                  setProfile(b.data)
-                  setEthPrice(p.data?.ethPriceINR ?? 0)
-                })
-                .catch((e) => setError(e.message))
-                .finally(() => setLoading(false))
+              fetchData()
+              refetchOnchain()
             }}
             className="btn-retro btn-retro-secondary text-sm px-4 py-2 flex items-center gap-2"
           >
@@ -435,7 +439,7 @@ export default function BorrowPage() {
                   COMPLETED
                 </div>
                 <div className="font-heading text-5xl mb-1" style={{ color: '#7AC943' }}>
-                  {profile?.completedLoans ?? 0}
+                  {completedLoans}
                 </div>
                 <div className="font-body text-xs" style={{ color: '#5a6178' }}>
                   Loans Repaid
@@ -449,9 +453,9 @@ export default function BorrowPage() {
                 </div>
                 <div
                   className="font-heading text-5xl mb-1"
-                  style={{ color: (profile?.defaults ?? 0) > 0 ? '#F0714A' : '#1A2340' }}
+                  style={{ color: defaults > 0 ? '#F0714A' : '#1A2340' }}
                 >
-                  {profile?.defaults ?? 0}
+                  {defaults}
                 </div>
                 <div className="font-body text-xs" style={{ color: '#5a6178' }}>
                   Missed Payments

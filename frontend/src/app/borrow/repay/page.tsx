@@ -509,6 +509,7 @@ function ActiveLoansList({ address, ethPrice }: { address: string; ethPrice: num
     address: MICROLEND_ADDRESS,
     abi: MICROLEND_ABI,
     functionName: 'loanCount',
+    query: { refetchOnMount: 'always' },
   })
 
   const loanCount = loanCountRaw ? Number(loanCountRaw) : 0
@@ -518,9 +519,9 @@ function ActiveLoansList({ address, ethPrice }: { address: string; ethPrice: num
       address: MICROLEND_ADDRESS,
       abi: MICROLEND_ABI,
       functionName: 'activeLoans' as const,
-      args: [BigInt(i + 1)] as const, // loanIds are 1-indexed
+      args: [BigInt(i)] as const, // loanIds are 0-indexed (loanId = loanCount before increment)
     })),
-    query: { enabled: loanCount > 0 },
+    query: { enabled: loanCount > 0, refetchOnMount: 'always' },
   })
 
   const isLoading = countLoading || loansLoading
@@ -536,7 +537,7 @@ function ActiveLoansList({ address, ethPrice }: { address: string; ethPrice: num
     if (borrower === '0x0000000000000000000000000000000000000000') return []
 
     return [{
-      loanId: i + 1,
+      loanId: i,
       borrower,
       lender,
       principal: principal.toString(),
