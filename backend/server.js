@@ -16,6 +16,9 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+// Human-friendly API docs
+app.use('/docs', require('./routes/docs'));
+
 // Initialize database then start server
 getDbPromise().then(() => {
   // Routes (loaded after DB is ready)
