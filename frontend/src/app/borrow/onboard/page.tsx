@@ -1,12 +1,14 @@
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
+// useCallback is used for drag-drop handlers below
 import { useAccount } from 'wagmi'
-import { useAnonAadhaar, LogInWithAnonAadhaar } from '@anon-aadhaar/react'
+import { useAadhaarVerification } from '@/hooks/useAadhaarVerification'
 import { Loader2, Upload, CheckCircle, AlertCircle, FileText, Camera } from 'lucide-react'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { AadhaarCameraScanner } from '@/components/AadhaarCameraScanner'
+import { AadhaarFileUpload } from '@/components/AadhaarFileUpload'
 import { uploadStatement } from '@/lib/api'
 import { formatINR } from '@/lib/contracts'
 import api from '@/lib/api'
@@ -14,17 +16,31 @@ import api from '@/lib/api'
 interface AnalysisResult {
   risk_band: string
   max_loan_cap_inr: number
-  recommended_tenure_months: number
   monthly_repayment_capacity_inr: number
-  stake_required_percent: number
+  stake_percent: number
   explanation: string
-  suggested_interest_min: number
-  suggested_interest_max: number
 }
+
+// Fixed app-specific nullifier seed (must stay constant so the same Aadhaar
+// always maps to the same nullifier across sessions)
+const NULLIFIER_SEED = BigInt('79230278368')
 
 export default function OnboardPage() {
   const { address, isConnected } = useAccount()
-  const [anonAadhaar] = useAnonAadhaar()
+  const {
+    anonAadhaar,
+    isVerified,
+    isTestMode,
+    qrError,
+    clearQrError,
+    handleQrDetected,
+    setDemoVerified,
+    demoVerified,
+  } = useAadhaarVerification()
+
+  // ── Hydration guard ───────────────────────────────────────────────────
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
 
   const [step, setStep] = useState<1 | 2>(1)
   const [file, setFile] = useState<File | null>(null)
@@ -38,11 +54,10 @@ export default function OnboardPage() {
   const [registered, setRegistered] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Auto-advance to step 2 when identity is verified
-  const isVerified = anonAadhaar.status === 'logged-in'
-  if (isVerified && step === 1) {
-    setStep(2)
-  }
+  // Advance to step 2 once Aadhaar is verified
+  useEffect(() => {
+    if (isVerified && step === 1) setStep(2)
+  }, [isVerified, step])
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -88,7 +103,9 @@ export default function OnboardPage() {
 
     try {
       const res = await uploadStatement(file, address)
-      setAnalysis(res.data)
+      // Backend returns { success, metrics, analysis, walletAddress }
+      // The Groq result lives inside res.data.analysis
+      setAnalysis(res.data.analysis ?? res.data)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to analyze statement. Please try again.'
       setError(message)
@@ -105,16 +122,15 @@ export default function OnboardPage() {
     try {
       let identityHash = '0x0000000000000000000000000000000000000000000000000000000000000000'
       if (anonAadhaar.status === 'logged-in' && anonAadhaar.pcd) {
-        // Extract a hash from the proof for on-chain registration
+        // Derive a deterministic hash from the ZK proof for on-chain registration
         identityHash = '0x' + Array.from(
           new TextEncoder().encode(JSON.stringify(anonAadhaar.pcd)).slice(0, 32)
         ).map(b => b.toString(16).padStart(2, '0')).join('')
       }
 
       await api.post('/borrower/register', {
-        wallet_address: address,
-        identity_hash: identityHash,
-        is_verified: true,
+        walletAddress: address,
+        identityHash,
       })
 
       setRegistered(true)
@@ -128,13 +144,23 @@ export default function OnboardPage() {
 
   const riskBandStyle = (band: string) => {
     switch (band) {
-      case 'low': return 'bg-green-100 text-green-800 border-green-400'
+      case 'low':      return 'bg-green-100 text-green-800 border-green-400'
       case 'moderate': return 'bg-yellow-100 text-yellow-800 border-yellow-400'
-      case 'high': return 'bg-red-100 text-red-800 border-red-400'
-      default: return 'bg-gray-100 text-gray-800 border-gray-400'
+      case 'high':     return 'bg-red-100 text-red-800 border-red-400'
+      default:         return 'bg-gray-100 text-gray-800 border-gray-400'
     }
   }
 
+  // ── Pre-hydration skeleton ────────────────────────────────────────────
+  if (!mounted) {
+    return (
+      <main className="min-h-screen bg-[#FAFAF5] flex items-center justify-center p-6">
+        <Loader2 className="w-10 h-10 animate-spin text-[#1A2340]/40" />
+      </main>
+    )
+  }
+
+  // ── Not connected ─────────────────────────────────────────────────────
   if (!isConnected) {
     return (
       <main className="min-h-screen bg-[#FAFAF5] flex items-center justify-center p-6">
@@ -152,7 +178,7 @@ export default function OnboardPage() {
       <main className="min-h-screen bg-[#FAFAF5] flex items-center justify-center p-6">
         <div className="card-retro p-8 text-center max-w-md w-full bg-[#7AC943]">
           <div className="text-5xl mb-4">🎉</div>
-          <h2 className="font-display text-3xl text-white mb-3">You're Registered!</h2>
+          <h2 className="font-display text-3xl text-white mb-3">You&apos;re Registered!</h2>
           <p className="text-white/90 mb-6">Your identity is verified and profile is set up. Time to request your first loan!</p>
           <Link href="/borrow" className="btn-retro btn-retro-primary font-heading text-lg inline-block px-6 py-3">
             Go to Borrow →
@@ -204,7 +230,7 @@ export default function OnboardPage() {
           </div>
         </div>
 
-        {/* Step 1 card */}
+        {/* ── Step 1 card ──────────────────────────────────────────── */}
         <div className={cn('card-retro p-6 mb-6', step === 2 && isVerified ? 'opacity-70' : '')}>
           <div className="flex items-start justify-between mb-4">
             <h2 className="font-display text-3xl text-[#1A2340]">Verify Your Identity</h2>
@@ -226,62 +252,88 @@ export default function OnboardPage() {
 
           {!isVerified && (
             <div className="space-y-4">
-              {/* Default Anon Aadhaar file-upload flow */}
-              <div className="flex justify-center">
-                <LogInWithAnonAadhaar />
-              </div>
+              {/* ── Step-by-step guide (test mode vs real mode) ───────── */}
+              {isTestMode ? (
+                <div className="bg-[#1A2340]/5 border-2 border-[#00AECC]/40 rounded-xl p-4 text-sm font-heading text-[#1A2340]/80 space-y-1">
+                  <p className="font-semibold text-[#1A2340] mb-2">📋 How to get a test QR for demo:</p>
+                  <p>1. Visit{' '}
+                    <a
+                      href="https://documentation.anon-aadhaar.pse.dev/docs/generate-qr"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline font-semibold"
+                      style={{ color: '#00AECC' }}
+                    >
+                      Anon Aadhaar Test QR Generator ↗
+                    </a>
+                  </p>
+                  <p>2. Take a <strong>screenshot</strong> of the QR code shown on the page</p>
+                  <p>3. Upload that screenshot below — a real ZK proof will be generated</p>
+                  <p className="text-xs text-[#1A2340]/50 pt-1">This QR is signed with the Anon Aadhaar test key, so it works with test mode enabled.</p>
+                </div>
+              ) : (
+                <div className="bg-[#1A2340]/5 border-2 border-[#1A2340]/20 rounded-xl p-4 text-sm font-heading text-[#1A2340]/80 space-y-1">
+                  <p className="font-semibold text-[#1A2340] mb-2">📋 How to get your Aadhaar QR:</p>
+                  <p>1. Open <strong>mAadhaar</strong> app on your phone</p>
+                  <p>2. Tap <strong>My Aadhaar → Share Aadhaar → Share QR</strong></p>
+                  <p>3. Take a screenshot of the full-screen QR</p>
+                  <p>4. Upload that screenshot below <em>(or scan with camera)</em></p>
+                </div>
+              )}
+
+              {/* ZXing-powered image upload */}
+              <AadhaarFileUpload onQrDetected={handleQrDetected} />
 
               {/* Divider */}
               <div className="flex items-center gap-3">
                 <div className="flex-1 h-px bg-[#1A2340]/20" />
-                <span className="font-sticker text-xs text-[#1A2340]/50">OR</span>
+                <span className="font-sticker text-xs text-[#1A2340]/50">OR USE CAMERA</span>
                 <div className="flex-1 h-px bg-[#1A2340]/20" />
               </div>
 
               {/* Camera scan option */}
               <button
-                onClick={() => setShowCamera(true)}
+                onClick={() => { setShowCamera(true); clearQrError() }}
                 className="btn-retro w-full flex items-center justify-center gap-2"
                 style={{ backgroundColor: '#1A2340', color: '#F5C518', border: '2px solid #1A2340' }}
               >
                 <Camera size={18} />
-                Scan QR with Camera
+                Scan QR with Laptop Camera
               </button>
               <p className="text-center text-xs font-body text-[#1A2340]/50">
-                Open mAadhaar → Share QR, then hold it in front of your laptop camera
+                {isTestMode
+                  ? 'Or open the test QR page on your phone and scan it with your laptop camera'
+                  : 'Hold your phone showing the mAadhaar QR in front of your laptop camera'}
               </p>
-            </div>
-          )}
 
-          {/* Camera scanner modal */}
-          {showCamera && (
-            <AadhaarCameraScanner
-              onCapture={(capturedFile) => {
-                setShowCamera(false)
-                // Inject the captured image into the Anon Aadhaar hidden file input
-                // so it processes exactly like a manual upload
-                const input = document.querySelector<HTMLInputElement>('input[type="file"][accept*="image"]')
-                if (input) {
-                  const dt = new DataTransfer()
-                  dt.items.add(capturedFile)
-                  input.files = dt.files
-                  input.dispatchEvent(new Event('change', { bubbles: true }))
-                }
-              }}
-              onClose={() => setShowCamera(false)}
-            />
+              {/* QR processing error (e.g. non-Aadhaar QR was scanned) */}
+              {qrError && (
+                <div className="flex items-center gap-2 bg-red-50 border-2 border-red-300 rounded-xl p-3 text-red-700 font-heading text-sm">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  {qrError}
+                </div>
+              )}
+
+              {/* Show spinner while Anon Aadhaar is generating the ZK proof (real mode only) */}
+              {!isTestMode && anonAadhaar.status === 'logging-in' && (
+                <div className="flex items-center justify-center gap-2 text-[#1A2340]/70 font-heading text-sm py-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Generating zero-knowledge proof… this may take 1–2 minutes
+                </div>
+              )}
+            </div>
           )}
 
           {isVerified && (
             <div className="bg-green-50 border-2 border-green-300 rounded-xl p-4 text-center">
               <p className="font-heading text-green-800">
-                Your identity has been verified with zero-knowledge proof. You can proceed to the next step.
+                ✓ Identity verified with zero-knowledge proof. Proceed to the next step.
               </p>
             </div>
           )}
         </div>
 
-        {/* Step 2 card */}
+        {/* ── Step 2 card ──────────────────────────────────────────── */}
         <div className={cn('card-retro p-6', !isVerified ? 'opacity-50 pointer-events-none' : '')}>
           <h2 className="font-display text-3xl text-[#1A2340] mb-4">Upload Bank Statement</h2>
           <p className="text-[#1A2340]/70 mb-6 font-heading">
@@ -395,12 +447,6 @@ export default function OnboardPage() {
                   <p className="font-heading font-bold text-[#1A2340] text-lg">{formatINR(analysis.max_loan_cap_inr)}</p>
                 </div>
 
-                {/* Recommended tenure */}
-                <div className="bg-[#FAFAF5] border-2 border-[#1A2340] rounded-xl p-3">
-                  <p className="font-sticker text-xs text-[#1A2340]/60 mb-1">TENURE</p>
-                  <p className="font-heading font-bold text-[#1A2340] text-lg">{analysis.recommended_tenure_months} months</p>
-                </div>
-
                 {/* Monthly repayment capacity */}
                 <div className="bg-[#FAFAF5] border-2 border-[#1A2340] rounded-xl p-3">
                   <p className="font-sticker text-xs text-[#1A2340]/60 mb-1">MONTHLY CAPACITY</p>
@@ -408,23 +454,15 @@ export default function OnboardPage() {
                 </div>
 
                 {/* Stake required */}
-                <div className="bg-[#FAFAF5] border-2 border-[#1A2340] rounded-xl p-3">
-                  <p className="font-sticker text-xs text-[#1A2340]/60 mb-1">STAKE REQUIRED</p>
-                  <p className="font-heading font-bold text-[#1A2340] text-lg">{analysis.stake_required_percent}%</p>
-                </div>
-
-                {/* Suggested interest range */}
                 <div className="bg-[#F5C518] border-2 border-[#1A2340] rounded-xl p-3">
-                  <p className="font-sticker text-xs text-[#1A2340]/60 mb-1">INTEREST RANGE</p>
-                  <p className="font-heading font-bold text-[#1A2340] text-lg">
-                    {analysis.suggested_interest_min}–{analysis.suggested_interest_max}%
-                  </p>
+                  <p className="font-sticker text-xs text-[#1A2340]/60 mb-1">STAKE REQUIRED</p>
+                  <p className="font-heading font-bold text-[#1A2340] text-lg">{analysis.stake_percent}%</p>
                 </div>
               </div>
 
               {/* Explanation quote box */}
               <div className="border-l-4 border-[#00AECC] bg-[#00AECC]/10 rounded-r-xl p-4">
-                <p className="font-heading text-[#1A2340] text-sm italic">"{analysis.explanation}"</p>
+                <p className="font-heading text-[#1A2340] text-sm italic">&ldquo;{analysis.explanation}&rdquo;</p>
               </div>
 
               {/* Error from register */}
@@ -461,6 +499,14 @@ export default function OnboardPage() {
           )}
         </div>
       </div>
+
+      {/* Camera scanner modal — rendered outside the card so it can be full-screen */}
+      {showCamera && (
+        <AadhaarCameraScanner
+          onQrDetected={(qr) => { setShowCamera(false); handleQrDetected(qr) }}
+          onClose={() => setShowCamera(false)}
+        />
+      )}
     </main>
   )
 }

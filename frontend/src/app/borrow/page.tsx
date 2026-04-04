@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import Link from 'next/link'
 import { useAccount } from 'wagmi'
 import {
@@ -15,22 +15,25 @@ import {
   TrendingUp,
   ArrowRight,
   RefreshCw,
+  Clock,
+  BadgeCheck,
 } from 'lucide-react'
 import { getBorrower, getETHPrice } from '@/lib/api'
-import { formatETH, formatINR, tierLabel, tierColor, riskBandColor } from '@/lib/contracts'
+import { formatETH, formatINR, tierLabel, riskBandColor, MICROLEND_ABI, MICROLEND_ADDRESS } from '@/lib/contracts'
+import { useReadContract, useReadContracts } from 'wagmi'
 
 interface BorrowerProfile {
   isVerified: boolean
   creditTier: number
   completedLoans: number
   defaults: number
-  maxLoanCap: string // wei as string
+  maxLoanCapINR: number   // INR amount from Groq analysis
   stakePercent: number
   registeredAt: number
   hasStatement?: boolean
   analysis?: {
     risk_band: string
-    recommended_cap_inr: number
+    max_loan_cap_inr: number
     stake_percent: number
     explanation: string
   } | null
@@ -130,15 +133,147 @@ function StepCard({
   )
 }
 
+function LoanRequestsList({ address, ethPrice }: { address: string; ethPrice: number }) {
+  // 1. Read total request count
+  const { data: countData } = useReadContract({
+    address: MICROLEND_ADDRESS,
+    abi: MICROLEND_ABI,
+    functionName: 'requestCount',
+  })
+  const count = Number(countData ?? 0)
+
+  // 2. Batch-read all loan requests
+  const contracts = useMemo(
+    () => Array.from({ length: count }, (_, i) => ({
+      address: MICROLEND_ADDRESS,
+      abi: MICROLEND_ABI,
+      functionName: 'loanRequests' as const,
+      args: [BigInt(i)] as const,
+    })),
+    [count]
+  )
+  const { data: allRequests, isLoading } = useReadContracts({ contracts })
+
+  // 3. Filter to this borrower's requests
+  const myRequests = useMemo(() => {
+    if (!allRequests) return []
+    return allRequests
+      .map((r, i) => ({ id: i, data: r.result as readonly [string, bigint, bigint, bigint, string, bigint, boolean, bigint] | undefined }))
+      .filter(r => r.data && r.data[0]?.toLowerCase() === address.toLowerCase())
+  }, [allRequests, address])
+
+  return (
+    <div className="mb-8">
+      <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
+        <h2 className="font-heading text-3xl" style={{ color: '#1A2340' }}>
+          YOUR LOAN REQUESTS
+        </h2>
+        <Link href="/borrow/request" className="btn-retro btn-retro-primary text-sm px-6 py-2">
+          <HandCoins size={16} />
+          New Loan Request
+        </Link>
+      </div>
+
+      {isLoading && (
+        <div className="flex items-center justify-center py-10">
+          <Loader2 size={28} className="animate-spin" style={{ color: '#00AECC' }} />
+        </div>
+      )}
+
+      {!isLoading && myRequests.length === 0 && (
+        <div className="card-retro p-10 text-center">
+          <Circle size={48} className="mx-auto mb-4" style={{ color: '#d1d5db' }} />
+          <p className="font-body text-base mb-4" style={{ color: '#5a6178' }}>
+            No loan requests yet. Create your first!
+          </p>
+          <Link href="/borrow/request" className="btn-retro btn-retro-primary text-sm px-8 py-2">
+            Create Loan Request <ArrowRight size={14} />
+          </Link>
+        </div>
+      )}
+
+      {!isLoading && myRequests.length > 0 && (
+        <div className="flex flex-col gap-4">
+          {myRequests.map(({ id, data }) => {
+            if (!data) return null
+            const [, amount, tenureMonths, interestRateBps, purpose, stakeAmount, isActive] = data
+            const amountETH = Number(amount) / 1e18
+            const stakeETH  = Number(stakeAmount) / 1e18
+            const amountINR = amountETH * ethPrice
+            const apr = Number(interestRateBps) / 100
+
+            return (
+              <div key={id} className="card-retro p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+                {/* Status badge */}
+                <div className="flex-shrink-0">
+                  {isActive ? (
+                    <span className="sticker text-xs" style={{ backgroundColor: '#F5C518', color: '#1A2340' }}>
+                      <Clock size={11} className="inline mr-1" />Awaiting Lender
+                    </span>
+                  ) : (
+                    <span className="sticker text-xs" style={{ backgroundColor: '#7AC943', color: 'white' }}>
+                      <BadgeCheck size={11} className="inline mr-1" />Funded
+                    </span>
+                  )}
+                </div>
+
+                {/* Details */}
+                <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <p className="font-sticker text-xs mb-0.5" style={{ color: '#5a6178' }}>AMOUNT</p>
+                    <p className="font-heading text-base" style={{ color: '#1A2340' }}>
+                      {amountETH.toFixed(4)} ETH
+                    </p>
+                    {ethPrice > 0 && (
+                      <p className="font-body text-xs" style={{ color: '#5a6178' }}>≈ {formatINR(amountINR)}</p>
+                    )}
+                  </div>
+                  <div>
+                    <p className="font-sticker text-xs mb-0.5" style={{ color: '#5a6178' }}>TENURE</p>
+                    <p className="font-heading text-base" style={{ color: '#1A2340' }}>{Number(tenureMonths)}m</p>
+                  </div>
+                  <div>
+                    <p className="font-sticker text-xs mb-0.5" style={{ color: '#5a6178' }}>INTEREST</p>
+                    <p className="font-heading text-base" style={{ color: '#1A2340' }}>{apr}% APR</p>
+                  </div>
+                  <div>
+                    <p className="font-sticker text-xs mb-0.5" style={{ color: '#5a6178' }}>STAKE LOCKED</p>
+                    <p className="font-heading text-base" style={{ color: '#F0714A' }}>{stakeETH.toFixed(4)} ETH</p>
+                  </div>
+                </div>
+
+                {/* Purpose */}
+                {purpose && (
+                  <p className="font-body text-xs sm:max-w-[160px] truncate" style={{ color: '#5a6178' }}>
+                    "{purpose}"
+                  </p>
+                )}
+
+                {/* Request ID */}
+                <div className="flex-shrink-0 text-right">
+                  <p className="font-sticker text-xs" style={{ color: '#5a6178' }}>ID #{id}</p>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function BorrowPage() {
   const { address, isConnected } = useAccount()
+  const [mounted, setMounted] = useState(false)
   const [profile, setProfile] = useState<BorrowerProfile | null>(null)
   const [ethPrice, setEthPrice] = useState<number>(0)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  useEffect(() => { setMounted(true) }, [])
+
   useEffect(() => {
-    if (!isConnected || !address) return
+    if (!mounted || !isConnected || !address) return
 
     const fetchData = async () => {
       setLoading(true)
@@ -163,13 +298,22 @@ export default function BorrowPage() {
     }
 
     fetchData()
-  }, [address, isConnected])
+  }, [address, isConnected, mounted])
+
+  // Pre-hydration: render a neutral spinner — identical on server and client
+  if (!mounted) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center">
+        <Loader2 size={36} className="animate-spin" style={{ color: '#00AECC' }} />
+      </div>
+    )
+  }
 
   if (!isConnected) return <ConnectPrompt />
 
-  const maxCapWei = profile?.maxLoanCap ? BigInt(profile.maxLoanCap) : 0n
-  const maxCapETH = Number(maxCapWei) / 1e18
-  const maxCapINR = maxCapETH * ethPrice
+  // Max cap is stored as INR by the Groq analysis route; convert to ETH for display
+  const maxCapINR = profile?.maxLoanCapINR ?? profile?.analysis?.max_loan_cap_inr ?? 0
+  const maxCapETH = ethPrice > 0 ? maxCapINR / ethPrice : 0
 
   const isIdentityVerified = profile?.isVerified ?? false
   const hasStatement = profile?.hasStatement ?? false
@@ -346,7 +490,7 @@ export default function BorrowPage() {
                       RECOMMENDED CAP
                     </div>
                     <div className="font-heading text-xl" style={{ color: '#1A2340' }}>
-                      {formatINR(profile.analysis.recommended_cap_inr)}
+                      {formatINR(profile.analysis.max_loan_cap_inr ?? 0)}
                     </div>
                   </div>
                   <div>
@@ -404,28 +548,10 @@ export default function BorrowPage() {
 
             {/* Active section (all steps done) */}
             {allStepsComplete && (
-              <div className="mb-8">
-                <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
-                  <h2 className="font-heading text-3xl" style={{ color: '#1A2340' }}>
-                    YOUR LOANS
-                  </h2>
-                  <Link href="/borrow/request" className="btn-retro btn-retro-primary text-sm px-6 py-2">
-                    <HandCoins size={16} />
-                    New Loan Request
-                  </Link>
-                </div>
-
-                <div className="card-retro p-10 text-center">
-                  <Circle size={48} className="mx-auto mb-4" style={{ color: '#d1d5db' }} />
-                  <p className="font-body text-base mb-4" style={{ color: '#5a6178' }}>
-                    No active loans yet. Create your first loan request!
-                  </p>
-                  <Link href="/borrow/request" className="btn-retro btn-retro-primary text-sm px-8 py-2">
-                    Create Loan Request
-                    <ArrowRight size={14} />
-                  </Link>
-                </div>
-              </div>
+              <LoanRequestsList
+                address={address!}
+                ethPrice={ethPrice}
+              />
             )}
 
             {/* Quick links */}

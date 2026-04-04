@@ -5,6 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const { runQuery, getOne } = require('../db/init');
 const { analyzeWithGroq } = require('./groq');
+const { registerBorrowerOnChain } = require('../services/blockchain');
+const axios = require('axios');
 
 const router = express.Router();
 
@@ -151,6 +153,7 @@ router.post('/upload', upload.single('statement'), async (req, res) => {
       runQuery(`
         UPDATE borrowers SET
           statement_uploaded = 1,
+          is_verified        = 1,
           statement_file_path = ?,
           eligibility_summary = ?,
           max_loan_cap_inr = ?,
@@ -162,9 +165,9 @@ router.post('/upload', upload.single('statement'), async (req, res) => {
       `, [req.file.path, JSON.stringify(analysis), analysis.max_loan_cap_inr, analysis.stake_percent, analysis.risk_band, metrics.monthly_avg_inflow, walletAddress]);
     } else {
       runQuery(`
-        INSERT INTO borrowers (wallet_address, statement_uploaded, statement_file_path, eligibility_summary,
+        INSERT INTO borrowers (wallet_address, statement_uploaded, is_verified, statement_file_path, eligibility_summary,
           max_loan_cap_inr, stake_percent, risk_band, monthly_avg_inflow)
-        VALUES (?, 1, ?, ?, ?, ?, ?, ?)
+        VALUES (?, 1, 1, ?, ?, ?, ?, ?, ?)
       `, [walletAddress, req.file.path, JSON.stringify(analysis), analysis.max_loan_cap_inr, analysis.stake_percent, analysis.risk_band, metrics.monthly_avg_inflow]);
     }
 
@@ -173,6 +176,48 @@ router.post('/upload', upload.single('statement'), async (req, res) => {
       INSERT INTO statement_analyses (wallet_address, raw_metrics, groq_response, risk_band, recommended_cap_inr, stake_percent)
       VALUES (?, ?, ?, ?, ?, ?)
     `, [walletAddress, JSON.stringify(metrics), JSON.stringify(analysis), analysis.risk_band, analysis.max_loan_cap_inr, analysis.stake_percent]);
+
+    // ── Register borrower on-chain (async, non-blocking for the HTTP response)
+    // Fetch live ETH price for INR→wei conversion
+    const identityHash = getOne(
+      'SELECT identity_hash FROM borrowers WHERE wallet_address = ?',
+      [walletAddress]
+    )?.identity_hash || '0x0000000000000000000000000000000000000000000000000000000000000000';
+
+    // Fire and forget — we respond to the user immediately;
+    // chain confirmation takes ~15s and is logged to console
+    ;(async () => {
+      try {
+        let ethPriceINR = 0;
+        try {
+          const apiKey = process.env.COINGECKO_API_KEY;
+          const headers = apiKey ? { 'x-cg-demo-api-key': apiKey } : {};
+          const priceRes = await axios.get(
+            'https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=inr',
+            { headers, timeout: 5000 }
+          );
+          ethPriceINR = priceRes.data?.ethereum?.inr ?? 0;
+        } catch (_) { /* price fetch failed — blockchain service will use a safe default */ }
+
+        const { maxCapWei } = await registerBorrowerOnChain({
+          walletAddress,
+          identityHash,
+          maxLoanCapINR: analysis.max_loan_cap_inr,
+          stakePercent: analysis.stake_percent,
+          ethPriceINR,
+        });
+
+        // Persist the on-chain wei cap back to the DB
+        runQuery(
+          `UPDATE borrowers SET max_loan_cap_wei = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE wallet_address = ?`,
+          [maxCapWei, walletAddress]
+        );
+        console.log(`[statement] On-chain registration complete for ${walletAddress}`);
+      } catch (err) {
+        console.error(`[statement] On-chain registration failed for ${walletAddress}:`, err.message);
+      }
+    })();
 
     res.json({ success: true, metrics, analysis, walletAddress });
   } catch (error) {

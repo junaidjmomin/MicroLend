@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useAccount, useWriteContract, useWaitForTransactionReceipt } from 'wagmi'
+import { useAccount, useWriteContract, useWaitForTransactionReceipt, useReadContract, useReadContracts } from 'wagmi'
 import {
   Loader2,
   Wallet,
@@ -18,11 +18,10 @@ import {
   X,
   Info,
 } from 'lucide-react'
-import { getMarketplace } from '@/lib/api'
+import { getETHPrice } from '@/lib/api'
 import {
   MICROLEND_ABI,
   MICROLEND_ADDRESS,
-  formatETH,
   formatINR,
   bpsToPercent,
 } from '@/lib/contracts'
@@ -32,13 +31,13 @@ interface Loan {
   loanId: number
   borrower: string
   lender: string
-  principal: string        // wei string
+  principal: string
   remainingPrincipal: string
   interestRateBps: number
   tenureMonths: number
-  monthlyEMI: string       // wei string
+  monthlyEMI: string
   totalRepaid: string
-  nextDueDate: number      // unix timestamp
+  nextDueDate: number
   startDate: number
   isActive: boolean
   isDefaulted: boolean
@@ -505,38 +504,122 @@ function LoanCard({
   )
 }
 
+function ActiveLoansList({ address, ethPrice }: { address: string; ethPrice: number }) {
+  const { data: loanCountRaw, isLoading: countLoading } = useReadContract({
+    address: MICROLEND_ADDRESS,
+    abi: MICROLEND_ABI,
+    functionName: 'loanCount',
+  })
+
+  const loanCount = loanCountRaw ? Number(loanCountRaw) : 0
+
+  const { data: loansRaw, isLoading: loansLoading } = useReadContracts({
+    contracts: Array.from({ length: loanCount }, (_, i) => ({
+      address: MICROLEND_ADDRESS,
+      abi: MICROLEND_ABI,
+      functionName: 'activeLoans' as const,
+      args: [BigInt(i + 1)] as const, // loanIds are 1-indexed
+    })),
+    query: { enabled: loanCount > 0 },
+  })
+
+  const isLoading = countLoading || loansLoading
+
+  const loans: Loan[] = (loansRaw ?? []).flatMap((result, i) => {
+    if (result.status !== 'success') return []
+    const r = result.result as readonly [string, string, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, boolean, boolean, bigint, bigint, bigint]
+    const [borrower, lender, principal, remainingPrincipal, interestRateBps, tenureMonths, monthlyEMI, totalRepaid, nextDueDate, startDate, isActive, isDefaulted, installmentsPaid, installmentsMissed, stakeAmount] = r
+
+    // Filter to this wallet (active or defaulted — borrower can see their own)
+    if (borrower.toLowerCase() !== address.toLowerCase()) return []
+    // Skip zero-address loans
+    if (borrower === '0x0000000000000000000000000000000000000000') return []
+
+    return [{
+      loanId: i + 1,
+      borrower,
+      lender,
+      principal: principal.toString(),
+      remainingPrincipal: remainingPrincipal.toString(),
+      interestRateBps: Number(interestRateBps),
+      tenureMonths: Number(tenureMonths),
+      monthlyEMI: monthlyEMI.toString(),
+      totalRepaid: totalRepaid.toString(),
+      nextDueDate: Number(nextDueDate),
+      startDate: Number(startDate),
+      isActive,
+      isDefaulted,
+      installmentsPaid: Number(installmentsPaid),
+      installmentsMissed: Number(installmentsMissed),
+      stakeAmount: stakeAmount.toString(),
+    }]
+  })
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 size={40} className="animate-spin" style={{ color: '#00AECC' }} />
+      </div>
+    )
+  }
+
+  if (loans.length === 0) {
+    return (
+      <div className="card-retro p-12 text-center">
+        <div
+          className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
+          style={{ backgroundColor: '#F5C518', border: '3px solid #1A2340', boxShadow: '4px 4px 0 #1A2340' }}
+        >
+          <HandCoins size={28} color="#1A2340" />
+        </div>
+        <h2 className="font-heading text-3xl mb-2" style={{ color: '#1A2340' }}>
+          NO ACTIVE LOANS
+        </h2>
+        <p className="font-body text-base mb-6" style={{ color: '#5a6178' }}>
+          You don&apos;t have any funded loans to repay yet. Once a lender funds your request, it will appear here.
+        </p>
+        <Link href="/borrow/request" className="btn-retro btn-retro-primary text-sm px-8 py-2">
+          Create a Loan Request
+          <ArrowRight size={14} />
+        </Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {loans.map((loan) => (
+        <LoanCard key={loan.loanId} loan={loan} ethPrice={ethPrice} />
+      ))}
+    </div>
+  )
+}
+
 export default function RepayPage() {
   const { address, isConnected } = useAccount()
-  const [loans, setLoans] = useState<Loan[]>([])
+  const [mounted, setMounted] = useState(false)
   const [ethPrice, setEthPrice] = useState<number>(0)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const fetchData = useCallback(async () => {
-    if (!address) return
-    setLoading(true)
-    setError(null)
-    try {
-      const { getETHPrice } = await import('@/lib/api')
-      const [marketRes, priceRes] = await Promise.all([getMarketplace(), getETHPrice()])
-      const allLoans: Loan[] = marketRes.data?.loans ?? marketRes.data ?? []
-      const myLoans = allLoans.filter(
-        (l) => l.borrower?.toLowerCase() === address.toLowerCase() && l.isActive
-      )
-      setLoans(myLoans)
-      setEthPrice(priceRes.data?.ethPriceINR ?? 0)
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Failed to load loans')
-    } finally {
-      setLoading(false)
-    }
-  }, [address])
 
   useEffect(() => {
-    if (isConnected && address) fetchData()
-  }, [isConnected, address, fetchData])
+    setMounted(true)
+  }, [])
 
-  if (!isConnected) return <ConnectPrompt />
+  useEffect(() => {
+    if (!mounted) return
+    getETHPrice().then((res) => {
+      setEthPrice(res.data?.ethPriceINR ?? 0)
+    }).catch(() => {})
+  }, [mounted])
+
+  if (!mounted) {
+    return (
+      <div className="pt-16 min-h-screen flex items-center justify-center" style={{ backgroundColor: '#FAFAF5' }}>
+        <Loader2 size={40} className="animate-spin" style={{ color: '#00AECC' }} />
+      </div>
+    )
+  }
+
+  if (!isConnected || !address) return <ConnectPrompt />
 
   return (
     <div className="pt-16 min-h-screen" style={{ backgroundColor: '#FAFAF5' }}>
@@ -561,14 +644,6 @@ export default function RepayPage() {
               REPAYMENT DASHBOARD
             </h1>
           </div>
-          <button
-            onClick={fetchData}
-            disabled={loading}
-            className="btn-retro btn-retro-secondary text-sm px-4 py-2 flex items-center gap-2 disabled:opacity-60"
-          >
-            {loading ? <Loader2 size={14} className="animate-spin" /> : null}
-            Refresh
-          </button>
         </div>
 
         {/* Info banner */}
@@ -582,53 +657,7 @@ export default function RepayPage() {
           </p>
         </div>
 
-        {/* Loading */}
-        {loading && (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={40} className="animate-spin" style={{ color: '#00AECC' }} />
-          </div>
-        )}
-
-        {/* Error */}
-        {error && !loading && (
-          <div className="card-retro p-4 mb-6 flex items-center gap-3" style={{ borderColor: '#F0714A' }}>
-            <AlertTriangle size={18} color="#F0714A" />
-            <span className="font-body text-sm" style={{ color: '#F0714A' }}>
-              {error}
-            </span>
-          </div>
-        )}
-
-        {/* Empty state */}
-        {!loading && !error && loans.length === 0 && (
-          <div className="card-retro p-12 text-center">
-            <div
-              className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
-              style={{ backgroundColor: '#F5C518', border: '3px solid #1A2340', boxShadow: '4px 4px 0 #1A2340' }}
-            >
-              <HandCoins size={28} color="#1A2340" />
-            </div>
-            <h2 className="font-heading text-3xl mb-2" style={{ color: '#1A2340' }}>
-              NO ACTIVE LOANS
-            </h2>
-            <p className="font-body text-base mb-6" style={{ color: '#5a6178' }}>
-              You don&apos;t have any active loans to repay right now.
-            </p>
-            <Link href="/borrow/request" className="btn-retro btn-retro-primary text-sm px-8 py-2">
-              Create a Loan Request
-              <ArrowRight size={14} />
-            </Link>
-          </div>
-        )}
-
-        {/* Loan cards */}
-        {!loading && loans.length > 0 && (
-          <div className="flex flex-col gap-6">
-            {loans.map((loan) => (
-              <LoanCard key={loan.loanId} loan={loan} ethPrice={ethPrice} />
-            ))}
-          </div>
-        )}
+        <ActiveLoansList address={address} ethPrice={ethPrice} />
       </div>
     </div>
   )
