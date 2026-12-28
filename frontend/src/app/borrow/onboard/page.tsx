@@ -21,10 +21,6 @@ interface AnalysisResult {
   explanation: string
 }
 
-// Fixed app-specific nullifier seed (must stay constant so the same Aadhaar
-// always maps to the same nullifier across sessions)
-const NULLIFIER_SEED = BigInt('79230278368')
-
 export default function OnboardPage() {
   const { address, isConnected } = useAccount()
   const {
@@ -34,8 +30,6 @@ export default function OnboardPage() {
     qrError,
     clearQrError,
     handleQrDetected,
-    setDemoVerified,
-    demoVerified,
   } = useAadhaarVerification()
 
   // ── Hydration guard ───────────────────────────────────────────────────
@@ -121,10 +115,10 @@ export default function OnboardPage() {
 
     try {
       let identityHash = '0x0000000000000000000000000000000000000000000000000000000000000000'
-      if (anonAadhaar.status === 'logged-in' && anonAadhaar.pcd) {
-        // Derive a deterministic hash from the ZK proof for on-chain registration
+      if (anonAadhaar.status === 'logged-in') {
+        // Legacy registration identifier only; the API does not verify proofs.
         identityHash = '0x' + Array.from(
-          new TextEncoder().encode(JSON.stringify(anonAadhaar.pcd)).slice(0, 32)
+          new TextEncoder().encode(JSON.stringify(anonAadhaar.anonAadhaarProofs)).slice(0, 32)
         ).map(b => b.toString(16).padStart(2, '0')).join('')
       }
 

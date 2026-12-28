@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useAccount, useConnect, useDisconnect } from 'wagmi'
-import { useState, useEffect } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Menu, X, Wallet } from 'lucide-react'
 
 const navLinks = [
@@ -12,22 +12,23 @@ const navLinks = [
   { href: '/lend', label: 'Lend' },
 ]
 
+const subscribeToHydration = () => () => {}
+const clientSnapshot = () => true
+const serverSnapshot = () => false
+const scrollSnapshot = () => window.scrollY > 20
+const subscribeToScroll = (onChange: () => void) => {
+  window.addEventListener('scroll', onChange, { passive: true })
+  return () => window.removeEventListener('scroll', onChange)
+}
+
 export function Navbar() {
   const pathname = usePathname()
   const { address, isConnected } = useAccount()
   const { connect, connectors } = useConnect()
   const { disconnect } = useDisconnect()
-  const [scrolled, setScrolled] = useState(false)
+  const scrolled = useSyncExternalStore(subscribeToScroll, scrollSnapshot, serverSnapshot)
   const [mobileOpen, setMobileOpen] = useState(false)
-  // Prevent SSR/client hydration mismatch — wallet state is only known on client
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-    const handleScroll = () => setScrolled(window.scrollY > 20)
-    window.addEventListener('scroll', handleScroll)
-    return () => window.removeEventListener('scroll', handleScroll)
-  }, [])
+  const mounted = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot)
 
   const handleConnect = () => {
     const connector = connectors[0]

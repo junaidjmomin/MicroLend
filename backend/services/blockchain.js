@@ -28,6 +28,9 @@ let _signer   = null;
 let _contract = null;
 
 function getContract() {
+  if (process.env.ENABLE_CHAIN_WRITES !== 'true') {
+    throw new Error('Chain writes are disabled; set ENABLE_CHAIN_WRITES=true to opt in');
+  }
   if (_contract) return _contract;
 
   const rpcUrl    = process.env.SEPOLIA_RPC_URL;

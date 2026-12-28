@@ -79,7 +79,7 @@ const flowSteps = [
     step: '01',
     title: 'Verify without oversharing',
     copy:
-      'Anon Aadhaar proves the borrower is unique and real, while the app keeps sensitive identity data out of the lender flow.',
+      'The prototype integrates Anon Aadhaar in the browser. The API does not independently verify proofs, and test mode includes a demo bypass.',
     icon: <Fingerprint size={28} color="white" />,
     bg: '#F0714A',
   },
@@ -147,7 +147,7 @@ const ladder = [
 const trustPillars = [
   {
     title: 'Privacy-first identity',
-    body: 'Zero-knowledge personhood check before money moves.',
+    body: 'Browser-side Anon Aadhaar integration; server-side proof verification is not implemented.',
     icon: <ShieldCheck size={22} />,
   },
   {
@@ -197,7 +197,7 @@ export default function HomePage() {
         <div className="relative z-10 text-center px-6 max-w-4xl mx-auto">
           <div className="flex justify-center mb-6">
             <span className="sticker" style={{ backgroundColor: '#F0714A', color: 'white' }}>
-              Now Live on Sepolia
+              Sepolia-targeted prototype
             </span>
           </div>
 

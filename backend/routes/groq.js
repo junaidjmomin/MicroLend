@@ -10,6 +10,11 @@ function getGroqClient() {
 }
 
 async function analyzeWithGroq(metrics, requestedLoanAmountINR) {
+  // Local review must not make an API request with a placeholder credential.
+  if (!process.env.GROQ_API_KEY) {
+    return fallbackAnalysis(metrics, requestedLoanAmountINR);
+  }
+
   const prompt = `You are a financial analyst for a micro-lending platform. Analyze the following bank statement metrics and provide a loan eligibility assessment.
 
 Metrics:

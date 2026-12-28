@@ -12,7 +12,7 @@ const router = express.Router();
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, '..', 'uploads');
+    const uploadDir = process.env.MICROLEND_UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
     if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
     cb(null, uploadDir);
   },
@@ -186,7 +186,7 @@ router.post('/upload', upload.single('statement'), async (req, res) => {
 
     // Fire and forget — we respond to the user immediately;
     // chain confirmation takes ~15s and is logged to console
-    ;(async () => {
+    if (process.env.ENABLE_CHAIN_WRITES === 'true') (async () => {
       try {
         let ethPriceINR = 0;
         try {

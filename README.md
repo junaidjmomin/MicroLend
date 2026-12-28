@@ -1,36 +1,74 @@
-This is a great [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MicroLend
 
-## Getting Starte
+A micro-lending prototype exploring borrower stake, cash-flow assessment and wallet-linked repayment reputation. Built with Next.js, Express and Solidity, targeting Ethereum Sepolia.
 
-First, run the development server:
+![MicroLend local landing page](docs/screenshots/landing.png)
 
-```bash
+**Status:** portfolio / development prototype. Not audited, not production-ready, and not evidence of real lending activity or validated creditworthiness. Do not use real funds, Aadhaar documents or bank statements.
+
+## What Is Implemented
+
+- Borrower onboarding with browser-side Anon Aadhaar integration and an explicitly test-only demo bypass.
+- CSV statement metrics and optional Groq assessment, with a local rule-based fallback when no key is configured.
+- Marketplace and wallet dashboards that read contract state; borrower stake, funding, EMI/lump-sum repayment and default handling in `MicroLendCore`.
+- A non-transferable ERC-721 credit token in `MicroLendSBT`, updated on loan completion.
+- Express API backed by `sql.js` (SQLite), plus a separately launched Telegram reminder bot.
+
+## Run Locally
+
+Use **Node.js 22 (22.14+)** and npm. Run these commands from the repository root; the actual application is in `frontend/`.
+
+```sh
+npm ci --prefix frontend
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [localhost:3000](http://localhost:3000). The landing page and disconnected-wallet screens need no API keys, backend or wallet. RPC reads default to localhost; unavailable backend/contract data is not replaced with fake activity.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For the local API, in another terminal:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+npm ci --prefix backend
+npm run dev:backend
+```
 
-## Learn More
+Health: [localhost:3001/api/health](http://localhost:3001/api/health). API reference: [localhost:3001/docs](http://localhost:3001/docs). No environment files are required for these defaults. Blank templates are provided for optional configuration; see [local setup](docs/local-development.md).
 
-To learn more about Next.js, take a look at the following resources:
+## Architecture
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```text
+frontend/   Next.js 16, React 19, TypeScript, Tailwind, wagmi/viem
+backend/    Express 5, sql.js, CSV analysis, optional external integrations
+contracts/  Solidity, OpenZeppelin, Hardhat
+docs/       Architecture, request flows, setup and verification notes
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The UI talks directly to contracts for lending state and to the API for onboarding/analysis. The API's SQLite records are not a synchronized chain index. See the [architecture diagram](docs/architecture.md) and [sequence diagrams](docs/flows.md) for the actual boundaries.
 
-## Deploy on Vercel
+## Verification
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```sh
+npm test
+npm run lint
+npm run typecheck
+npm run build
+npm ci --prefix contracts
+npm run contracts:compile
+npm run contracts:test
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Backend tests block outbound HTTP and use temporary data. Contract tests use an in-process Hardhat network, not Sepolia. [Verification notes](docs/verification.md) distinguish executed checks from deferred checks; this list is not a claim that everything passes.
+
+## Important Limitations
+
+- Verification is enforced by UI flow, not cryptographically checked by the API or contracts. API mutations lack authentication and must not be exposed publicly.
+- Contract eligibility is owner-managed. Backend chain writes are off by default and require explicit opt-in; frontend wallet actions are separate and can send transactions if configured.
+- Statement parsing, model output and risk bands are experimental. They are not validated underwriting, investment advice or guaranteed returns.
+- SQLite persistence, raw statement retention, missing chain reconciliation and limited test coverage need substantial work before any real deployment.
+- No deployment address or production adoption is asserted. Previously stored deployment metadata was removed as generated state.
+
+## Attribution And Licensing
+
+Original contributor history and source attribution are retained.
+
+The Solidity files retain their MIT SPDX identifiers; the backend package retains its ISC declaration. There is no repository-wide license file. Dependency licenses remain their respective owners'.

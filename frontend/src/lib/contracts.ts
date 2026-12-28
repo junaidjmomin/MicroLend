@@ -410,7 +410,7 @@ export function riskBandColor(band: string): string {
 
 const publicClient = createPublicClient({
   chain: sepolia,
-  transport: http(sepolia.rpcUrls.default.http[0]),
+  transport: http(process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || 'http://127.0.0.1:8545'),
 })
 
 const MARKETPLACE_READ_ABI = [
@@ -531,7 +531,7 @@ export function suggestedInterestRange(band: string): { min: number; max: number
 }
 
 function mapBorrowerProfile(result: BorrowerProfileResult): OnchainBorrowerProfile {
-  const normalized = Array.isArray(result)
+  const normalized = !("isVerified" in result)
     ? {
         isVerified: result[0],
         creditTier: result[1],
@@ -651,7 +651,7 @@ export async function getOnchainMarketplace(): Promise<OnchainMarketplaceLoan[]>
     contracts: requestIds.map((requestId) => ({
       address: MICROLEND_ADDRESS,
       abi: MARKETPLACE_READ_ABI,
-      functionName: 'loanRequests',
+      functionName: 'loanRequests' as const,
       args: [BigInt(requestId)],
     })),
   })
@@ -674,7 +674,7 @@ export async function getOnchainMarketplace(): Promise<OnchainMarketplaceLoan[]>
     contracts: activeRequests.map((request) => ({
       address: MICROLEND_ADDRESS,
       abi: MARKETPLACE_READ_ABI,
-      functionName: 'getBorrowerProfile',
+      functionName: 'getBorrowerProfile' as const,
       args: [request.borrowerAddress],
     })),
   })

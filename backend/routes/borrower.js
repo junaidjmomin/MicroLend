@@ -128,6 +128,9 @@ router.put('/:walletAddress/profile', (req, res) => {
 // Triggers on-chain registerBorrower + setBorrowerProfile for existing DB users
 // who completed off-chain onboarding before the blockchain service existed.
 router.post('/:walletAddress/register-onchain', async (req, res) => {
+  if (process.env.ENABLE_CHAIN_WRITES !== 'true') {
+    return res.status(503).json({ error: 'Chain writes are disabled' });
+  }
   try {
     const { walletAddress } = req.params;
     const borrower = getOne('SELECT * FROM borrowers WHERE LOWER(wallet_address) = LOWER(?)', [walletAddress]);

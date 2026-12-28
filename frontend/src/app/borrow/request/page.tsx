@@ -132,7 +132,6 @@ export default function RequestLoanPage() {
   const stakeETH = Number(stakeWei) / 1e18
   const stakeINR = stakeETH * ethPrice
   const amountINR = amountNum * ethPrice
-  const totalCostETH = amountNum + stakeETH
 
   const interestNum = parseFloat(interestRate) || 0
   const interestBps = Math.round(interestNum * 100)

@@ -6,7 +6,7 @@
     "compile": "hardhat compile",
     "deploy:local": "hardhat run scripts/deploy.js",
     "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
-    "test": "hardhat test"
+    "test": "node scripts/test-local.cjs"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^6.1.2",

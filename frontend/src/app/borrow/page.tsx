@@ -57,7 +57,7 @@ type OnchainBorrowerProfileResult =
 function normalizeOnchainBorrowerProfile(result: OnchainBorrowerProfileResult | undefined) {
   if (!result) return null
 
-  if (Array.isArray(result)) {
+  if (!("isVerified" in result)) {
     return {
       isVerified: result[0],
       creditTier: Number(result[1]),
@@ -380,7 +380,6 @@ export default function BorrowPage() {
   const tierNum = normalizedOnchainProfile?.creditTier ?? (profile?.creditTier ?? 0)
   const completedLoans = normalizedOnchainProfile?.completedLoans ?? (profile?.completedLoans ?? 0)
   const defaults = normalizedOnchainProfile?.defaults ?? (profile?.defaults ?? 0)
-  const streak = normalizedOnchainProfile?.consecutiveOnTimePayments ?? 0
   const tierBadgeColors: Record<number, { bg: string; text: string }> = {
     0: { bg: '#e5e7eb', text: '#374151' },
     1: { bg: '#DBEAFE', text: '#1D4ED8' },

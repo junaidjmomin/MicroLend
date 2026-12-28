@@ -1,8 +1,15 @@
 require("@nomicfoundation/hardhat-toolbox");
-require("dotenv").config();
+
+const localTestsOnly = process.env.MICROLEND_LOCAL_TESTS === "1";
+if (!localTestsOnly) {
+  require("dotenv").config();
+}
+
+const privateKey = localTestsOnly ? undefined : process.env.PRIVATE_KEY?.trim();
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
+  defaultNetwork: "hardhat",
   solidity: {
     version: "0.8.27",
     settings: {
@@ -14,15 +21,14 @@ module.exports = {
       },
     },
   },
-  networks: {
+  networks: localTestsOnly ? { hardhat: {} } : {
     hardhat: {},
     sepolia: {
       url: process.env.SEPOLIA_RPC_URL || "",
-      accounts:
-        process.env.PRIVATE_KEY !== undefined ? [process.env.PRIVATE_KEY] : [],
+      accounts: privateKey ? [privateKey] : [],
     },
   },
-  etherscan: {
+  etherscan: localTestsOnly ? {} : {
     apiKey: process.env.ETHERSCAN_API_KEY || "",
   },
 };

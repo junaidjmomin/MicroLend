@@ -6,6 +6,7 @@ const { getDbPromise } = require('./db/init');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+const HOST = process.env.HOST || '127.0.0.1';
 
 // Middleware
 app.use(cors({ origin: 'http://localhost:3000' }));
@@ -27,7 +28,7 @@ getDbPromise().then(() => {
   app.use('/api/borrower', require('./routes/borrower'));
   app.use('/api/loans', require('./routes/loans'));
 
-  app.listen(PORT, () => {
+  app.listen(PORT, HOST, () => {
     console.log(`MicroLend backend running on port ${PORT}`);
   });
 }).catch((err) => {
