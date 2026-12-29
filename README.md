@@ -71,4 +71,7 @@ Backend tests block outbound HTTP and use temporary data. Contract tests use an 
 
 Original contributor history and source attribution are retained.
 
-The Solidity files retain their MIT SPDX identifiers; the backend package retains its ISC declaration. There is no repository-wide license file. Dependency licenses remain their respective owners'.
+Original project code is licensed under the [MIT License](LICENSE), except
+separately licensed components. The backend retains its [ISC License](backend/LICENSE),
+and Solidity files retain their MIT SPDX headers. Third-party dependencies and
+existing notices keep their own terms.
